@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
+
+class AuthController extends Controller
+{
+    public static function homePathForRole(string $role): string
+    {
+        return match ($role) {
+            'piket' => '/kiosk',
+            'guru' => '/guru',
+            default => '/dashboard',
+        };
+    }
+
+    public function showLogin(Request $request): InertiaResponse|RedirectResponse
+    {
+        if ($user = $request->user()) {
+            return redirect()->to(self::homePathForRole($user->role));
+        }
+
+        return Inertia::render('LoginPage');
+    }
+
+    public function login(Request $request): RedirectResponse
+    {
+        $credentials = $request->validate([
+            'username' => ['required', 'string', 'max:150'],
+            'password' => ['required', 'string'],
+        ], [
+            'username.required' => 'Nama pengguna wajib diisi.',
+            'username.max' => 'Nama pengguna maksimal 150 karakter.',
+            'password.required' => 'Kata sandi wajib diisi.',
+        ]);
+
+        $username = trim($credentials['username']);
+
+        /** @var User|null $user */
+        $user = User::query()->where('username', $username)->first();
+
+        if (! $user || ! $user->is_active || ! Hash::check($credentials['password'], $user->password)) {
+            return back()->withErrors([
+                'username' => 'Nama pengguna atau kata sandi salah, atau akun sedang nonaktif.',
+            ])->onlyInput('username');
+        }
+
+        Auth::login($user, remember: false);
+        $request->session()->regenerate();
+
+        $target = self::homePathForRole($user->role);
+
+        return redirect()->intended($target);
+    }
+
+    public function logout(Request $request): RedirectResponse|HttpResponse
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect('/login')->header('Clear-Site-Data', '"cache", "storage"');
+    }
+
+    public function verifyKioskExit(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'credential' => ['required', 'string', 'max:100'],
+        ]);
+
+        /** @var User|null $user */
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['ok' => false, 'message' => 'Sesi tidak ditemukan.'], 401);
+        }
+
+        $input = trim($validated['credential']);
+        $matchesPin = $user->kiosk_pin_hash && Hash::check($input, $user->kiosk_pin_hash);
+        $matchesPassword = Hash::check($input, $user->password);
+
+        if (! $matchesPin && ! $matchesPassword) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'PIN pemindai atau kata sandi akun tidak sesuai.',
+            ], 422);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+}

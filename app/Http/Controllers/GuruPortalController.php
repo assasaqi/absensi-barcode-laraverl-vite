@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Attendance;
+use App\Models\SchoolSetting;
+use App\Models\Teacher;
+use App\Models\TeachingSchedule;
+use App\Models\User;
+use App\Support\AttendanceSerializer;
+use App\Support\ReportFormatter;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class GuruPortalController extends Controller
+{
+    public function daily(Request $request): Response
+    {
+        return $this->renderPortal($request, 'daily');
+    }
+
+    public function schedule(Request $request): Response
+    {
+        return $this->renderPortal($request, 'schedule');
+    }
+
+    public function export(Request $request): StreamedResponse|\Illuminate\Http\Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $teacher = $this->resolveTeacher($user);
+        $setting = SchoolSetting::current();
+        $timezone = $setting->timezone ?: 'Asia/Jakarta';
+        $now = CarbonImmutable::now($timezone);
+
+        $type = 'daily';
+        $format = $request->query('format') === 'pdf' ? 'pdf' : 'xlsx';
+        $month = $this->sanitizeMonth((string) $request->query('month', ''), $now->format('Y-m'));
+
+        $dataset = ReportFormatter::teacherMonthlyDataset($teacher, $month);
+
+        return ReportFormatter::downloadExport(
+            setting: $setting,
+            now: $now,
+            format: $format,
+            baseFilename: "presensi-guru-{$type}-{$now->format('Ymd_His')}",
+            title: $dataset['title'],
+            periodLabel: $dataset['periodLabel'],
+            targetLabel: $teacher->name.($teacher->nip ? " (PegID {$teacher->nip})" : ''),
+            headers: $dataset['headers'],
+            rows: $dataset['rows'],
+            summaryRow: null,
+            summaryNote: $dataset['summaryNote'],
+            centerCols: $dataset['centerCols'],
+            rightCols: $dataset['rightCols'],
+        );
+    }
+
+    private function renderPortal(Request $request, string $tab): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $teacher = $this->resolveTeacher($user);
+        $setting = SchoolSetting::current();
+        $timezone = $setting->timezone ?: 'Asia/Jakarta';
+        $now = CarbonImmutable::now($timezone);
+        $today = $now->toDateString();
+
+        $selectedMonth = $this->sanitizeMonth((string) $request->query('month', ''), $now->format('Y-m'));
+
+        $monthStart = CarbonImmutable::parse("{$selectedMonth}-01")->startOfMonth();
+        $monthEnd = $monthStart->endOfMonth();
+
+        $todayAttendance = Attendance::query()
+            ->where('attendable_type', 'teacher')
+            ->where('attendable_id', $teacher->id)
+            ->whereDate('date', $today)
+            ->first();
+
+        $monthAttendances = Attendance::query()
+            ->where('attendable_type', 'teacher')
+            ->where('attendable_id', $teacher->id)
+            ->whereBetween('date', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->orderByDesc('date')
+            ->get();
+
+        $teachingSchedules = TeachingSchedule::query()
+            ->where('teacher_id', $teacher->id)
+            ->orderBy('day_of_week')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (TeachingSchedule $row): array => [
+                'id' => $row->id,
+                'dayOfWeek' => $row->day_of_week,
+                'mapel' => $row->mapel,
+                'kelas' => $row->kelas ?? '',
+                'jamKe' => $row->jam_ke ?? '',
+                'keterangan' => $row->keterangan ?? '',
+            ])
+            ->values();
+
+        return Inertia::render('GuruPage', [
+            'activeReportTab' => $tab,
+            'teachingSchedules' => $teachingSchedules,
+            'today' => $today,
+            'teacher' => AttendanceSerializer::teacher($teacher, includeQrToken: false),
+            'filters' => [
+                'month' => $selectedMonth,
+            ],
+            'todayAttendance' => $todayAttendance ? AttendanceSerializer::attendance($todayAttendance) : null,
+            'monthAttendances' => $monthAttendances->map(fn ($a) => AttendanceSerializer::attendance($a))->values(),
+        ]);
+    }
+
+    private function resolveTeacher(User $user): Teacher
+    {
+        $teacher = $user->teacher;
+        if (! $teacher) {
+            abort(403, 'Akun guru belum dihubungkan dengan data guru.');
+        }
+
+        return $teacher;
+    }
+
+    private function sanitizeMonth(string $value, string $fallback): string
+    {
+        return preg_match('/^\d{4}-\d{2}$/', $value) ? $value : $fallback;
+    }
+}

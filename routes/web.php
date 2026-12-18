@@ -1,0 +1,139 @@
+<?php
+
+use App\Http\Controllers\AttendanceActionController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GuruPortalController;
+use App\Http\Controllers\KioskController;
+use App\Http\Controllers\MasterDataController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\TeachingScheduleController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function (Request $request) {
+    if ($user = $request->user()) {
+        return redirect()->to(AuthController::homePathForRole($user->role));
+    }
+
+    return redirect('/login');
+});
+
+Route::get('/school-logo', [MasterDataController::class, 'schoolLogo'])->name('school.logo');
+
+Route::middleware('guest')->group(function (): void {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
+});
+
+Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::post('/kiosk/verify-exit', [AuthController::class, 'verifyKioskExit'])->name('kiosk.verify-exit');
+
+    Route::get('/dashboard', [DashboardController::class, 'index'])
+        ->middleware('role:admin,piket,wali_kelas')
+        ->name('dashboard');
+
+    // Teacher personal portal (Guru only — strictly scoped to own teacher_id)
+    Route::middleware('role:guru')->group(function (): void {
+        Route::get('/guru', [GuruPortalController::class, 'daily'])->name('guru.daily');
+        Route::get('/guru/schedule', [GuruPortalController::class, 'schedule'])->name('guru.schedule');
+        Route::get('/guru/export', [GuruPortalController::class, 'export'])->name('guru.export');
+    });
+
+    Route::get('/api/attendance/today', [KioskController::class, 'today'])
+        ->middleware('role:admin,piket,wali_kelas')
+        ->name('api.attendance.today');
+
+    // Kiosk & real-time QR scan endpoint (Admin & Piket)
+    Route::middleware('role:admin,piket')->group(function (): void {
+        Route::get('/kiosk', [KioskController::class, 'index'])->name('kiosk');
+        Route::post('/api/attendance/scan', [KioskController::class, 'scan'])
+            ->middleware('throttle:kiosk-scan')
+            ->name('api.attendance.scan');
+        Route::post('/attendances/generate-absent', [AttendanceActionController::class, 'generateAbsent'])
+            ->name('attendances.generate-absent');
+    });
+
+    // Manual absences (Admin, Piket for today, Wali Kelas for homeroom students)
+    Route::post('/attendances/manual', [AttendanceActionController::class, 'storeManual'])
+        ->middleware('role:admin,piket,wali_kelas')
+        ->name('attendances.manual');
+
+    // Admin corrections (Super Admin only)
+    Route::middleware('role:admin')->group(function (): void {
+        Route::put('/attendances/{attendance}', [AttendanceActionController::class, 'updateCorrection'])
+            ->name('attendances.update');
+        Route::patch('/attendances/{attendance}/notes', [AttendanceActionController::class, 'updateNotes'])
+            ->name('attendances.notes');
+    });
+
+    // Reports, exports & QR cards (Admin & Wali Kelas — Wali Kelas strictly scoped in controller)
+    Route::middleware('role:admin,wali_kelas')->group(function (): void {
+        Route::get('/reports/daily', [ReportController::class, 'daily'])->name('reports.daily');
+        Route::get('/reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
+        Route::get('/reports/monthly/export', [ReportController::class, 'exportMonthly'])->name('reports.monthly.export');
+        Route::get('/reports/logs', [ReportController::class, 'logs'])->middleware('role:admin')->name('reports.logs');
+        Route::get('/reports/export', [ReportController::class, 'export'])->name('reports.export');
+
+        Route::get('/cards', [MasterDataController::class, 'cards'])->name('cards.index');
+        Route::get('/cards/export-pdf', [MasterDataController::class, 'exportCardsPdf'])->name('cards.export-pdf');
+    });
+
+    // Master Data & System Settings (Super Admin only)
+    Route::middleware('role:admin')->group(function (): void {
+        Route::get('/students', [MasterDataController::class, 'students'])->name('students.index');
+        Route::post('/students', [MasterDataController::class, 'storeStudent'])->name('students.store');
+        Route::put('/students/{student}', [MasterDataController::class, 'updateStudent'])->name('students.update');
+        Route::post('/students/{student}/toggle-active', [MasterDataController::class, 'toggleStudentActive'])->name('students.toggle');
+        Route::post('/students/{student}/regenerate-qr', [MasterDataController::class, 'regenerateStudentQr'])->name('students.regenerate-qr');
+        Route::delete('/students/{student}', [MasterDataController::class, 'destroyStudent'])->name('students.destroy');
+
+        Route::get('/teachers', [MasterDataController::class, 'teachers'])->name('teachers.index');
+        Route::post('/teachers', [MasterDataController::class, 'storeTeacher'])->name('teachers.store');
+        Route::put('/teachers/{teacher}', [MasterDataController::class, 'updateTeacher'])->name('teachers.update');
+        Route::post('/teachers/{teacher}/toggle-active', [MasterDataController::class, 'toggleTeacherActive'])->name('teachers.toggle');
+        Route::post('/teachers/{teacher}/regenerate-qr', [MasterDataController::class, 'regenerateTeacherQr'])->name('teachers.regenerate-qr');
+        Route::delete('/teachers/{teacher}', [MasterDataController::class, 'destroyTeacher'])->name('teachers.destroy');
+
+        Route::get('/classes', [MasterDataController::class, 'classes'])->name('classes.index');
+        Route::post('/classes', [MasterDataController::class, 'storeClass'])->name('classes.store');
+        Route::put('/classes/{schoolClass}', [MasterDataController::class, 'updateClass'])->name('classes.update');
+        Route::delete('/classes/{schoolClass}', [MasterDataController::class, 'destroyClass'])->name('classes.destroy');
+
+        Route::get('/teaching-schedules', [TeachingScheduleController::class, 'index'])->name('teaching-schedules.index');
+        Route::post('/teaching-schedules', [TeachingScheduleController::class, 'store'])->name('teaching-schedules.store');
+        Route::put('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'update'])->name('teaching-schedules.update');
+        Route::delete('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'destroy'])->name('teaching-schedules.destroy');
+
+        Route::get('/import-template/{type}', [MasterDataController::class, 'downloadTemplate'])
+            ->whereIn('type', ['teachers', 'students'])
+            ->name('master.template');
+        Route::post('/import-excel/{type}', [MasterDataController::class, 'importExcel'])
+            ->whereIn('type', ['teachers', 'students'])
+            ->name('master.import');
+
+        Route::get('/settings/school', [MasterDataController::class, 'schoolSetting'])->name('settings.school');
+        Route::get('/settings/operational', [MasterDataController::class, 'operationalSetting'])->name('settings.operational');
+        Route::get('/settings/users', [MasterDataController::class, 'users'])->name('settings.users');
+        Route::put('/settings/school', [MasterDataController::class, 'updateSchoolSetting'])->name('settings.school.update');
+        Route::post('/settings/school/logo', [MasterDataController::class, 'uploadSchoolLogo'])->name('settings.school.logo.upload');
+        Route::delete('/settings/school/logo', [MasterDataController::class, 'deleteSchoolLogo'])->name('settings.school.logo.delete');
+
+        Route::post('/users', [MasterDataController::class, 'storeUser'])->name('users.store');
+        Route::put('/users/{user}', [MasterDataController::class, 'updateUser'])->name('users.update');
+        Route::post('/users/{user}/toggle-active', [MasterDataController::class, 'toggleUserActive'])->name('users.toggle');
+
+        Route::get('/academic-years', [MasterDataController::class, 'academicYears'])->name('academic-years.index');
+        Route::post('/academic-years', [MasterDataController::class, 'storeAcademicYear'])->name('academic-years.store');
+        Route::post('/academic-years/{academicYear}/activate', [MasterDataController::class, 'activateAcademicYear'])->name('academic-years.activate');
+
+        Route::get('/attendance-rules', [MasterDataController::class, 'rules'])->name('rules.index');
+        Route::post('/attendance-rules', [MasterDataController::class, 'storeRule'])->name('rules.store');
+        Route::delete('/attendance-rules/{attendanceRule}', [MasterDataController::class, 'destroyRule'])->name('rules.destroy');
+
+        Route::get('/holidays', [MasterDataController::class, 'holidays'])->name('holidays.index');
+        Route::post('/holidays', [MasterDataController::class, 'storeHoliday'])->name('holidays.store');
+        Route::delete('/holidays/{holiday}', [MasterDataController::class, 'destroyHoliday'])->name('holidays.destroy');
+    });
+});

@@ -1,0 +1,93 @@
+@layer theme {
+  :root {
+    color-scheme: light;
+
+    --font-sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Material Design 3 Reference Typeface Tokens */
+    --md-ref-typeface-brand: var(--font-sans);
+    --md-ref-typeface-plain: var(--font-sans);
+    --md-filled-button-label-text-font: var(--font-sans);
+    --md-filled-tonal-button-label-text-font: var(--font-sans);
+    --md-outlined-button-label-text-font: var(--font-sans);
+    --md-text-button-label-text-font: var(--font-sans);
+    --md-primary-tab-label-text-font: var(--font-sans);
+
+    --radius-xs: 6px;
+    --radius-sm: 10px;
+    --radius-md: 16px;
+    --radius-lg: 24px;
+    --radius-xl: 28px;
+    --radius-pill: 9999px;
+
+    /* Material Design 3 — Palet "Paprotnik / Fern" (versi muted) */
+    --md-sys-color-background: #f4f7f0;
+    --md-sys-color-surface: #ffffff;
+    --md-sys-color-surface-container-low: #f1f5ec;
+    --md-sys-color-surface-container: #e7eedf;
+    --md-sys-color-surface-container-high: #d9e5cc;
+    --md-sys-color-on-surface: #14260c;
+    --md-sys-color-on-surface-variant: #2a4718;
+    --md-sys-color-outline: #5a7d3e;
+    --md-sys-color-outline-variant: #c9dcb9;
+    --md-sys-color-primary: #2f5d18;
+    --md-sys-color-on-primary: #ffffff;
+    --md-sys-color-primary-container: #e7eedf;
+    --md-sys-color-on-primary-container: #14260c;
+    --md-sys-color-secondary-container: #c9dcb9;
+    --md-sys-color-on-secondary-container: #14260c;
+    --md-sys-color-error: #b3261e;
+    --md-sys-color-error-container: #fce8e6;
+
+    /* App Semantic Aliases */
+    --bg-canvas: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-elevated: #ffffff;
+    --bg-subtle: #f5f8f1;
+    --bg-sidebar: #e7eedf;
+    --bg-hover: rgba(47, 93, 24, 0.08);
+    --ink-primary: #14260c;
+    --ink-secondary: #2a4718;
+    --ink-muted: #45662f;
+    --border: #d3e0c8;
+    --border-strong: #5a7d3e;
+    --brand: #2f5d18;
+    --brand-hover: #1b3610;
+    --brand-ink: #ffffff;
+    --brand-accent-text: #2f5d18;
+    --brand-tint: #c9dcb9;
+    --brand-tint-ink: #14260c;
+
+    --ok-fg: #2a4718;
+    --ok-bg: #e7eedf;
+    --warn-fg: #8a5200;
+    --warn-bg: #fef3d9;
+    --info-fg: #2f5d18;
+    --info-bg: #d9e5cc;
+    --err-fg: #b3261e;
+    --err-bg: #fce8e6;
+
+    /* Colorful Icon Accents */
+    --icon-blue: #1a73e8;
+    --icon-cyan: #0288d1;
+    --icon-teal: #0f9d8a;
+    --icon-green: #188038;
+    --icon-lime: #65a30d;
+    --icon-amber: #d97706;
+    --icon-orange: #e8710a;
+    --icon-red: #d93025;
+    --icon-pink: #d01884;
+    --icon-purple: #9333ea;
+    --icon-violet: #7c3aed;
+    --icon-indigo: #4f46e5;
+
+    --shadow-sm: 0 1px 2px rgba(18, 36, 10, 0.12), 0 1px 3px 1px rgba(18, 36, 10, 0.06);
+    --shadow-md: 0 2px 6px rgba(18, 36, 10, 0.16), 0 8px 24px -4px rgba(18, 36, 10, 0.14);
+    --scrollbar-thumb: #8ca878;
+    --scrollbar-track: #e7eedf;
+
+    accent-color: var(--brand);
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+}
