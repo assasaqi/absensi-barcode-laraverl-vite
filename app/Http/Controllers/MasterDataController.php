@@ -10,6 +10,7 @@ use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\QrCardImageService;
 use App\Support\AttendanceSerializer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use chillerlan\QRCode\Common\EccLevel;
@@ -948,6 +949,54 @@ class MasterDataController extends Controller
         ])->setPaper('a4', 'portrait');
 
         return $pdf->download("kartu-qr-{$target}.pdf");
+    }
+
+    public function downloadTeacherCardJpg(Teacher $teacher, QrCardImageService $cardImages): \Illuminate\Http\Response
+    {
+        $image = $cardImages->render([
+            'name' => $teacher->name,
+            'identifier' => $teacher->nip ? "PegID {$teacher->nip}" : 'Guru',
+            'sub' => $teacher->positionLabel(),
+            'token' => (string) $teacher->qr_token,
+            'badge' => 'KARTU GURU',
+        ], $this->schoolNameForCards());
+
+        $slug = Str::slug($teacher->name) ?: 'guru-'.$teacher->id;
+
+        return $this->qrCardJpgResponse($image, "kartu-qr-guru-{$slug}.jpg");
+    }
+
+    public function downloadStudentCardJpg(Student $student, QrCardImageService $cardImages): \Illuminate\Http\Response
+    {
+        $student->loadMissing('schoolClass');
+
+        $image = $cardImages->render([
+            'name' => $student->name,
+            'identifier' => $student->nisn ? "NISN {$student->nisn}" : 'Siswa Aktif',
+            'sub' => 'Kelas '.($student->schoolClass?->name ?? '-'),
+            'token' => (string) $student->qr_token,
+            'badge' => 'KARTU PELAJAR',
+        ], $this->schoolNameForCards());
+
+        $slug = Str::slug($student->name) ?: 'siswa-'.$student->id;
+
+        return $this->qrCardJpgResponse($image, "kartu-qr-siswa-{$slug}.jpg");
+    }
+
+    private function schoolNameForCards(): string
+    {
+        return (string) (SchoolSetting::current()->name ?? '');
+    }
+
+    private function qrCardJpgResponse(string $image, string $filename): \Illuminate\Http\Response
+    {
+        return response($image, 200, [
+            'Content-Type' => 'image/jpeg',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Content-Length' => (string) strlen($image),
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public static function resolveLogoDataUri(?SchoolSetting $setting): ?string

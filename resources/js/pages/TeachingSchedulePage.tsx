@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
   ChartBar,
+  PencilSimple,
   Plus,
   Trash,
   Warning,
@@ -329,6 +330,19 @@ export default function TeachingSchedulePage() {
     setModalOpen(true);
   };
 
+  const requestDelete = (row: ScheduleRow) => {
+    setConfirmState({
+      title: 'Hapus Jadwal Mengajar',
+      message: `Hapus jadwal ${row.mapel} di kelas ${row.kelas || '-'} hari ${DAY_LABELS[row.dayOfWeek] ?? '-'}?`,
+      confirmLabel: 'Hapus',
+      danger: true,
+      onConfirm: () =>
+        router.delete(`/teaching-schedules/${row.id}`, {
+          preserveScroll: true,
+        }),
+    });
+  };
+
   const submitSchedule = (e: FormEvent) => {
     e.preventDefault();
 
@@ -475,27 +489,51 @@ export default function TeachingSchedulePage() {
                                 {slotItems.map((item) => {
                                   const isConflict = conflictIds.has(item.id);
                                   return (
-                                    <button
+                                    <div
                                       key={item.id}
-                                      type="button"
-                                      className="schedule-chip"
+                                      className="schedule-chip schedule-chip-interactive"
                                       style={teacherToneStyle(item.teacherId)}
                                       data-conflict={isConflict ? 'true' : undefined}
-                                      title={`${item.teacherName}${item.teacherPosition ? ` (${item.teacherPosition})` : ''} · ${item.kelas || '-'} · ${item.mapel} · ${item.jamKe}${item.keterangan ? ` · ${item.keterangan}` : ''}`}
-                                      onClick={() => openEdit(item)}
                                     >
-                                      <span className="schedule-chip-class">
-                                        <span>{item.kelas || '-'}</span>
-                                        {isConflict && (
-                                          <Warning size={12} weight="fill" aria-hidden="true" />
+                                      <button
+                                        type="button"
+                                        className="schedule-chip-main"
+                                        title={`${item.teacherName}${item.teacherPosition ? ` (${item.teacherPosition})` : ''} · ${item.kelas || '-'} · ${item.mapel} · ${item.jamKe}${item.keterangan ? ` · ${item.keterangan}` : ''}`}
+                                        onClick={() => openEdit(item)}
+                                      >
+                                        <span className="schedule-chip-class">
+                                          <span>{item.kelas || '-'}</span>
+                                          {isConflict && (
+                                            <Warning size={12} weight="fill" aria-hidden="true" />
+                                          )}
+                                        </span>
+                                        <span className="schedule-chip-mapel">{item.mapel}</span>
+                                        <span className="schedule-chip-teacher">{item.teacherName}</span>
+                                        {item.teacherPosition && (
+                                          <span className="schedule-chip-position">{item.teacherPosition}</span>
                                         )}
+                                      </button>
+                                      <span className="schedule-chip-actions">
+                                        <button
+                                          type="button"
+                                          className="schedule-chip-action"
+                                          aria-label={`Edit jadwal ${item.mapel} kelas ${item.kelas || '-'} ${DAY_LABELS[day] ?? ''}`}
+                                          title="Edit jadwal"
+                                          onClick={() => openEdit(item)}
+                                        >
+                                          <PencilSimple size={12} weight="bold" aria-hidden="true" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="schedule-chip-action schedule-chip-action-danger"
+                                          aria-label={`Hapus jadwal ${item.mapel} kelas ${item.kelas || '-'} ${DAY_LABELS[day] ?? ''}`}
+                                          title="Hapus jadwal"
+                                          onClick={() => requestDelete(item)}
+                                        >
+                                          <Trash size={12} weight="bold" aria-hidden="true" />
+                                        </button>
                                       </span>
-                                      <span className="schedule-chip-mapel">{item.mapel}</span>
-                                      <span className="schedule-chip-teacher">{item.teacherName}</span>
-                                      {item.teacherPosition && (
-                                        <span className="schedule-chip-position">{item.teacherPosition}</span>
-                                      )}
-                                    </button>
+                                    </div>
                                   );
                                 })}
                                 {slotItems.length === 0 && (
@@ -641,22 +679,17 @@ export default function TeachingSchedulePage() {
               <span className="rule-ops-label" id="sch-jam-label">
                 Jam Ke
               </span>
-              <div className="rule-day-row" role="group" aria-labelledby="sch-jam-label">
-                {legacyJamKe.map((legacy) => (
-                  <label key={legacy} className="checkbox-pill checkbox-pill-compact">
-                    <input type="checkbox" checked onChange={() => toggleJamKe(legacy)} />
-                    <span>{legacy}</span>
-                  </label>
-                ))}
-                {JAM_KE_OPTIONS.map((jamKe) => (
-                  <label key={jamKe} className="checkbox-pill checkbox-pill-compact">
-                    <input
-                      type="checkbox"
-                      checked={form.data.jam_ke.includes(jamKe)}
-                      onChange={() => toggleJamKe(jamKe)}
-                    />
-                    <span>{jamKe}</span>
-                  </label>
+              <div className="schedule-slot-grid" role="group" aria-labelledby="sch-jam-label">
+                {[...legacyJamKe, ...JAM_KE_OPTIONS].map((jamKe) => (
+                  <button
+                    key={jamKe}
+                    type="button"
+                    className="schedule-slot-toggle"
+                    aria-pressed={form.data.jam_ke.includes(jamKe)}
+                    onClick={() => toggleJamKe(jamKe)}
+                  >
+                    {jamKe}
+                  </button>
                 ))}
               </div>
               {jamKeError && <span className="error-msg">{jamKeError}</span>}
@@ -692,30 +725,6 @@ export default function TeachingSchedulePage() {
           </div>
 
           <div className="dialog-footer dialog-footer-inline">
-            {editingSchedule && (
-              <button
-                type="button"
-                className="btn btn-danger"
-                style={{ marginInlineEnd: 'auto' }}
-                onClick={() => {
-                  const target = editingSchedule;
-                  setModalOpen(false);
-                  setConfirmState({
-                    title: 'Hapus Jadwal Mengajar',
-                    message: `Hapus jadwal ${target.mapel} di kelas ${target.kelas || '-'} hari ${DAY_LABELS[target.dayOfWeek] ?? '-'}?`,
-                    confirmLabel: 'Hapus',
-                    danger: true,
-                    onConfirm: () =>
-                      router.delete(`/teaching-schedules/${target.id}`, {
-                        preserveScroll: true,
-                      }),
-                  });
-                }}
-              >
-                <Trash size={15} className="icon-red" aria-hidden="true" />
-                <span>Hapus</span>
-              </button>
-            )}
             <button type="button" className="btn" onClick={() => setModalOpen(false)}>
               Batal
             </button>

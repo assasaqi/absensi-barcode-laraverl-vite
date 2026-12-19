@@ -21,6 +21,12 @@ import { StatusTag } from '../components/StatusTag';
 import { getJsonConditional, HttpStatusError, postJson } from '../services/http';
 import { playScanSound } from '../services/sound';
 import {
+  buildScanNotification,
+  primeScanSpeech,
+  speakScanFeedback,
+  stopScanSpeech,
+} from '../services/speech';
+import {
   AttendanceRecord,
   Classroom,
   ScanEvaluation,
@@ -86,7 +92,17 @@ export default function KioskPage() {
 
   useEffect(() => {
     mutedRef.current = muted;
+    if (muted) stopScanSpeech();
   }, [muted]);
+
+  useEffect(() => {
+    primeScanSpeech();
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
+    const reloadVoices = () => primeScanSpeech();
+    synth.addEventListener?.('voiceschanged', reloadVoices);
+    return () => synth.removeEventListener?.('voiceschanged', reloadVoices);
+  }, []);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -107,6 +123,7 @@ export default function KioskPage() {
       if (feedbackTimerRef.current) {
         window.clearTimeout(feedbackTimerRef.current);
       }
+      stopScanSpeech();
       if (wakeLockRef.current) {
         void wakeLockRef.current.release().catch(() => undefined);
         wakeLockRef.current = null;
@@ -258,13 +275,14 @@ export default function KioskPage() {
           result.tone === 'err' ? 'err' : result.tone === 'warn' ? 'warn' : 'ok',
           mutedRef.current,
         );
+        speakScanFeedback(result, mutedRef.current);
         await refreshToday(true);
         if (result.ok) {
           router.flushAll();
         }
       } catch (err) {
         const isHttp = err instanceof HttpStatusError;
-        setScanResult({
+        const failure: ScanEvaluation = {
           ok: false,
           httpStatus: isHttp ? err.status : 500,
           code: isHttp ? `HTTP_${err.status}` : 'NETWORK_ERROR',
@@ -278,9 +296,11 @@ export default function KioskPage() {
           message: isHttp
             ? err.message
             : 'Periksa koneksi jaringan Anda lalu coba pindai ulang.',
-        });
+        };
+        setScanResult(failure);
         scheduleFeedbackClear();
         playScanSound('err', mutedRef.current);
+        speakScanFeedback(failure, mutedRef.current);
       } finally {
         scanningRef.current = false;
         setScanning(false);
@@ -440,6 +460,8 @@ export default function KioskPage() {
   const studentMap = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
   const classMap = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
 
+  const scanNotification = scanResult ? buildScanNotification(scanResult) : null;
+
   const renderFeedbackIcon = (tone: ScanEvaluation['tone']) => {
     if (tone === 'ok') return <CheckCircle size={28} weight="fill" aria-hidden="true" />;
     if (tone === 'warn') return <WarningCircle size={28} weight="fill" aria-hidden="true" />;
@@ -473,7 +495,7 @@ export default function KioskPage() {
               type="button"
               className="btn-icon"
               onClick={() => setMuted((m) => !m)}
-              aria-label={muted ? 'Aktifkan suara beep' : 'Bisukan suara beep'}
+              aria-label={muted ? 'Aktifkan suara' : 'Bisukan suara'}
               title={muted ? 'Suara dibisukan' : 'Suara aktif'}
             >
               <md-ripple />
@@ -590,17 +612,17 @@ export default function KioskPage() {
             </form>
 
             <div className="scan-feedback-overlay" aria-live="polite" aria-atomic="true">
-              {scanResult && (
+              {scanResult && scanNotification && (
                 <div className="feedback-card scan-feedback-card" data-tone={scanResult.tone} role="status">
                   {renderFeedbackIcon(scanResult.tone)}
                   <div className="scan-feedback-content">
-                    <div className="scan-feedback-headline">{scanResult.headline}</div>
+                    <div className="scan-feedback-headline">{scanNotification.title}</div>
+                    {scanNotification.detail && (
+                      <div className="scan-feedback-message">{scanNotification.detail}</div>
+                    )}
                     {scanResult.entityName && (
                       <div className="scan-feedback-person">
                         <span className="scan-feedback-name">{scanResult.entityName}</span>
-                        {scanResult.entityRoleLabel && (
-                          <span className="scan-feedback-role">{scanResult.entityRoleLabel}</span>
-                        )}
                       </div>
                     )}
                     {scanResult.scanTime && (

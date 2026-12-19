@@ -85,6 +85,9 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/students/{student}', [MasterDataController::class, 'updateStudent'])->name('students.update');
         Route::post('/students/{student}/toggle-active', [MasterDataController::class, 'toggleStudentActive'])->name('students.toggle');
         Route::post('/students/{student}/regenerate-qr', [MasterDataController::class, 'regenerateStudentQr'])->name('students.regenerate-qr');
+        Route::get('/students/{student}/qr-card.jpg', [MasterDataController::class, 'downloadStudentCardJpg'])
+            ->whereNumber('student')
+            ->name('students.qr-card.jpg');
         Route::delete('/students/{student}', [MasterDataController::class, 'destroyStudent'])->name('students.destroy');
 
         Route::get('/teachers', [MasterDataController::class, 'teachers'])->name('teachers.index');
@@ -92,6 +95,9 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/teachers/{teacher}', [MasterDataController::class, 'updateTeacher'])->name('teachers.update');
         Route::post('/teachers/{teacher}/toggle-active', [MasterDataController::class, 'toggleTeacherActive'])->name('teachers.toggle');
         Route::post('/teachers/{teacher}/regenerate-qr', [MasterDataController::class, 'regenerateTeacherQr'])->name('teachers.regenerate-qr');
+        Route::get('/teachers/{teacher}/qr-card.jpg', [MasterDataController::class, 'downloadTeacherCardJpg'])
+            ->whereNumber('teacher')
+            ->name('teachers.qr-card.jpg');
         Route::delete('/teachers/{teacher}', [MasterDataController::class, 'destroyTeacher'])->name('teachers.destroy');
 
         Route::get('/classes', [MasterDataController::class, 'classes'])->name('classes.index');

@@ -1010,6 +1010,21 @@ export default function MasterDataPage() {
                       <div className="qr-id-card-foot mono">{card.qrToken}</div>
                       {!isWali && (
                         <div className="qr-id-card-actions no-print">
+                          <a
+                            href={`/${effectiveCardTarget === 'teacher' ? 'teachers' : 'students'}/${card.id}/qr-card.jpg`}
+                            className="btn btn-sm"
+                            download={`kartu-qr-${effectiveCardTarget === 'teacher' ? 'guru' : 'siswa'}-${
+                              card.name
+                                .toLowerCase()
+                                .replace(/[^a-z0-9]+/g, '-')
+                                .replace(/^-+|-+$/g, '') || card.id
+                            }.jpg`}
+                            title={`Unduh kartu QR ${card.name} (JPG)`}
+                            aria-label={`Unduh kartu QR ${card.name} format JPG`}
+                          >
+                            <DownloadSimple size={14} className="icon-green" aria-hidden="true" />
+                            <span>Unduh JPG</span>
+                          </a>
                           <button
                             type="button"
                             className="btn btn-sm"

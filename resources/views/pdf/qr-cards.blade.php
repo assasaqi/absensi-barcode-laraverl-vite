@@ -63,7 +63,7 @@
         table.card-banner td {
             height: 6.9mm;
             padding: 0 3mm;
-            font-size: 7.6px;
+            font-size: 8.36px;
             font-weight: bold;
             line-height: 1.2;
             color: #24391f;
@@ -119,7 +119,7 @@
             border-top: 0.25mm solid #c9d4c4;
             background: #f1f4ef;
             font-family: "DejaVu Sans Mono", monospace;
-            font-size: 7.2px;
+            font-size: 7.92px;
             line-height: 4.8mm;
             color: #3a4536;
             white-space: nowrap;
