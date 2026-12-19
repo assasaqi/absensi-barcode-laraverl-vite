@@ -42,12 +42,43 @@ class RbacAndReportsTest extends TestCase
     public function test_piket_access_and_today_only_operational_permissions(): void
     {
         $this->actingAs($this->piket);
+
+        // Petugas piket mendapat akses menu Manajemen terbatas:
+        // Laporan (Guru, Siswa, Rekap Bulanan) dan Jadwal Mengajar.
+        // Halaman Audit Log, Data Siswa, Data Guru, Data Kelas, dan Kartu QR tidak boleh diakses.
+        $this->get('/students')->assertForbidden();
+        $this->post('/students', [
+            'nisn' => '9988776655',
+            'name' => 'Siswa Ditolak Piket',
+            'gender' => 'L',
+            'class_id' => 1,
+        ])->assertForbidden();
         $this->get('/teachers')->assertForbidden();
-        $this->get('/settings/school')->assertForbidden();
-        $this->get('/reports/daily')->assertForbidden();
-        $this->get('/reports/monthly')->assertForbidden();
-        $this->get('/reports/monthly/export?target=student&entity_id=1&format=pdf')->assertForbidden();
+        $this->post('/teachers', [
+            'name' => 'Guru Ditolak Piket',
+        ])->assertForbidden();
+        $this->get('/classes')->assertForbidden();
+        $this->post('/classes', [
+            'name' => 'Kelas Ditolak',
+            'level' => 7,
+        ])->assertForbidden();
+        $this->get('/reports/logs')->assertForbidden();
         $this->get('/cards')->assertForbidden();
+        $this->get('/cards/export-pdf?target=student')->assertForbidden();
+
+        $this->get('/teaching-schedules')->assertOk();
+        $this->get('/teaching-schedules/recap')->assertOk();
+        $this->get('/reports/daily')->assertOk();
+        $this->get('/reports/daily?target=teacher')->assertOk();
+        $this->get('/reports/monthly')->assertOk();
+        $this->get('/reports/monthly/export?target=teacher&format=pdf')->assertOk();
+
+        // Pengaturan sistem tetap hanya untuk Super Admin.
+        $this->get('/settings/school')->assertForbidden();
+        $this->get('/settings/users')->assertForbidden();
+        $this->get('/academic-years')->assertForbidden();
+        $this->get('/attendance-rules')->assertForbidden();
+        $this->get('/holidays')->assertForbidden();
         $this->get('/kiosk')->assertOk();
 
         $setting = SchoolSetting::current();

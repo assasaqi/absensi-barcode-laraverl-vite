@@ -8,12 +8,16 @@ interface KioskShellContextValue {
   kioskLocked: boolean;
   setKioskLocked: (locked: boolean) => void;
   registerUnlockHandler: (handler: (() => void) | null) => void;
+  topbarAccessorySlot: HTMLElement | null;
+  setTopbarAccessorySlot: (element: HTMLElement | null) => void;
 }
 
 const KioskShellContext = createContext<KioskShellContextValue>({
   kioskLocked: false,
   setKioskLocked: () => undefined,
   registerUnlockHandler: () => undefined,
+  topbarAccessorySlot: null,
+  setTopbarAccessorySlot: () => undefined,
 });
 
 export function useKioskShell() {
@@ -25,6 +29,7 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
   const { flash } = props;
 
   const [kioskLocked, setKioskLocked] = useState(false);
+  const [topbarAccessorySlot, setTopbarAccessorySlot] = useState<HTMLElement | null>(null);
   const [dismissedFlashKey, setDismissedFlashKey] = useState<string | null>(null);
   const [flashVisit, setFlashVisit] = useState(0);
   const unlockHandlerRef = useRef<(() => void) | null>(null);
@@ -61,19 +66,31 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
   const isKioskPage = currentPath.startsWith('/kiosk');
   const effectiveLocked = isKioskPage && kioskLocked;
   const currentUser = props.auth.user;
-  const showMobileNav = currentUser != null && currentUser.role !== 'guru' && !effectiveLocked;
+  const showMobileNav = currentUser != null && !effectiveLocked;
 
   const handleRequestUnlock = useCallback(() => {
     unlockHandlerRef.current?.();
   }, []);
 
   return (
-    <KioskShellContext.Provider value={{ kioskLocked: effectiveLocked, setKioskLocked, registerUnlockHandler }}>
+    <KioskShellContext.Provider
+      value={{
+        kioskLocked: effectiveLocked,
+        setKioskLocked,
+        registerUnlockHandler,
+        topbarAccessorySlot,
+        setTopbarAccessorySlot,
+      }}
+    >
       <div className="app-shell" data-kiosk-locked={effectiveLocked ? 'true' : undefined}>
         {!effectiveLocked && <AppSidebar />}
 
         <div className={showMobileNav ? 'workspace-column has-mobile-bottom-nav' : 'workspace-column'}>
-          <AppTopbar kioskLocked={effectiveLocked} onRequestUnlock={handleRequestUnlock} />
+          <AppTopbar
+            kioskLocked={effectiveLocked}
+            onRequestUnlock={handleRequestUnlock}
+            topbarSlotRef={setTopbarAccessorySlot}
+          />
 
           {showFlash && (
             <div className="flash-toast-stack no-print">

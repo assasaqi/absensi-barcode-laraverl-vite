@@ -4,20 +4,14 @@ use App\Http\Controllers\AttendanceActionController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuruPortalController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\KioskController;
 use App\Http\Controllers\MasterDataController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\TeachingScheduleController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function (Request $request) {
-    if ($user = $request->user()) {
-        return redirect()->to(AuthController::homePathForRole($user->role));
-    }
-
-    return redirect('/login');
-});
+Route::get('/', HomeController::class);
 
 Route::get('/school-logo', [MasterDataController::class, 'schoolLogo'])->name('school.logo');
 
@@ -68,19 +62,22 @@ Route::middleware('auth')->group(function (): void {
             ->name('attendances.notes');
     });
 
-    // Reports, exports & QR cards (Admin & Wali Kelas — Wali Kelas strictly scoped in controller)
-    Route::middleware('role:admin,wali_kelas')->group(function (): void {
+    // Reports & exports (Admin, Piket & Wali Kelas — Wali Kelas strictly scoped in controller)
+    Route::middleware('role:admin,piket,wali_kelas')->group(function (): void {
         Route::get('/reports/daily', [ReportController::class, 'daily'])->name('reports.daily');
         Route::get('/reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
         Route::get('/reports/monthly/export', [ReportController::class, 'exportMonthly'])->name('reports.monthly.export');
         Route::get('/reports/logs', [ReportController::class, 'logs'])->middleware('role:admin')->name('reports.logs');
         Route::get('/reports/export', [ReportController::class, 'export'])->name('reports.export');
+    });
 
+    // QR Cards (Admin & Wali Kelas — Wali Kelas strictly scoped in controller)
+    Route::middleware('role:admin,wali_kelas')->group(function (): void {
         Route::get('/cards', [MasterDataController::class, 'cards'])->name('cards.index');
         Route::get('/cards/export-pdf', [MasterDataController::class, 'exportCardsPdf'])->name('cards.export-pdf');
     });
 
-    // Master Data & System Settings (Super Admin only)
+    // Master Data (Super Admin only)
     Route::middleware('role:admin')->group(function (): void {
         Route::get('/students', [MasterDataController::class, 'students'])->name('students.index');
         Route::post('/students', [MasterDataController::class, 'storeStudent'])->name('students.store');
@@ -101,18 +98,25 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/classes/{schoolClass}', [MasterDataController::class, 'updateClass'])->name('classes.update');
         Route::delete('/classes/{schoolClass}', [MasterDataController::class, 'destroyClass'])->name('classes.destroy');
 
-        Route::get('/teaching-schedules', [TeachingScheduleController::class, 'index'])->name('teaching-schedules.index');
-        Route::post('/teaching-schedules', [TeachingScheduleController::class, 'store'])->name('teaching-schedules.store');
-        Route::put('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'update'])->name('teaching-schedules.update');
-        Route::delete('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'destroy'])->name('teaching-schedules.destroy');
-
         Route::get('/import-template/{type}', [MasterDataController::class, 'downloadTemplate'])
             ->whereIn('type', ['teachers', 'students'])
             ->name('master.template');
         Route::post('/import-excel/{type}', [MasterDataController::class, 'importExcel'])
             ->whereIn('type', ['teachers', 'students'])
             ->name('master.import');
+    });
 
+    // Teaching Schedules (Admin & Petugas Piket)
+    Route::middleware('role:admin,piket')->group(function (): void {
+        Route::get('/teaching-schedules', [TeachingScheduleController::class, 'index'])->name('teaching-schedules.index');
+        Route::get('/teaching-schedules/recap', [TeachingScheduleController::class, 'recap'])->name('teaching-schedules.recap');
+        Route::post('/teaching-schedules', [TeachingScheduleController::class, 'store'])->name('teaching-schedules.store');
+        Route::put('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'update'])->name('teaching-schedules.update');
+        Route::delete('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'destroy'])->name('teaching-schedules.destroy');
+    });
+
+    // System Settings & User Management (Super Admin only)
+    Route::middleware('role:admin')->group(function (): void {
         Route::get('/settings/school', [MasterDataController::class, 'schoolSetting'])->name('settings.school');
         Route::get('/settings/operational', [MasterDataController::class, 'operationalSetting'])->name('settings.operational');
         Route::get('/settings/users', [MasterDataController::class, 'users'])->name('settings.users');

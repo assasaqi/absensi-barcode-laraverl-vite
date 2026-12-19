@@ -9,6 +9,7 @@ use App\Models\Holiday;
 use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeachingSchedule;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,7 @@ class AttendanceScanService
         $entity = $teacher ?? $student;
         $entityType = $teacher ? 'teacher' : 'student';
         $entityRoleLabel = $teacher
-            ? ($teacher->position ?: 'Guru')
+            ? $teacher->positionLabel()
             : ('Siswa'.($student->schoolClass?->name ? ' · '.$student->schoolClass->name : ''));
 
         // Step 2: Verify active status
@@ -68,7 +69,7 @@ class AttendanceScanService
         }
 
         // Step 3: Holiday & operational day & attendance rule check
-        $holiday = Holiday::query()->whereDate('date', $today)->first();
+        $holiday = Holiday::query()->where('date', $today)->first();
         if ($holiday) {
             return $this->errorResult(
                 422,
@@ -121,6 +122,24 @@ class AttendanceScanService
             );
         }
 
+        // Step 3b: Guru hanya dapat melakukan presensi jika memiliki jadwal mengajar pada hari ini.
+        if ($teacher && ! TeachingSchedule::query()
+            ->where('teacher_id', $teacher->id)
+            ->where('day_of_week', $dayOfWeek)
+            ->exists()) {
+            return $this->errorResult(
+                422,
+                'NO_TEACHING_SCHEDULE',
+                'warn',
+                'Tidak Ada Jadwal Mengajar',
+                'Guru ini tidak memiliki jadwal mengajar hari ini. Presensi tidak dapat dicatat.',
+                $currentTime,
+                $entity->name,
+                $entityRoleLabel,
+                $entityType
+            );
+        }
+
         // Steps 4-10 inside transaction with row-level lock
         return DB::transaction(function () use (
             $entity,
@@ -136,7 +155,7 @@ class AttendanceScanService
         ): array {
             /** @var Attendance|null $existing */
             $existing = Attendance::query()
-                ->whereDate('date', $today)
+                ->where('date', $today)
                 ->where('attendable_type', $entityType)
                 ->where('attendable_id', $entity->id)
                 ->lockForUpdate()

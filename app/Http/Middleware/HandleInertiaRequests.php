@@ -22,7 +22,7 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
-        $setting = SchoolSetting::query()->first();
+        $setting = SchoolSetting::currentOrNull();
         $activeYear = AcademicYear::current();
 
         return [

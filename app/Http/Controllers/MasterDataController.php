@@ -85,7 +85,7 @@ class MasterDataController extends Controller
 
     public function schoolLogo(): BinaryFileResponse
     {
-        $setting = SchoolSetting::query()->first();
+        $setting = SchoolSetting::currentOrNull();
         if (! $setting || ! $setting->logo_path || ! Storage::disk('public')->exists($setting->logo_path)) {
             abort(404);
         }
@@ -310,9 +310,17 @@ class MasterDataController extends Controller
             return back()->with('error', 'Anda tidak dapat menonaktifkan akun yang sedang dipakai masuk.');
         }
 
-        $user->update(['is_active' => ! $user->is_active]);
+        $newState = ! $user->is_active;
 
-        return back()->with('success', "Akun {$user->name} diubah menjadi ".($user->is_active ? 'Aktif' : 'Nonaktif').'.');
+        DB::transaction(function () use ($user, $newState): void {
+            $user->update(['is_active' => $newState]);
+
+            if ($user->teacher_id) {
+                Teacher::query()->whereKey($user->teacher_id)->update(['is_active' => $newState]);
+            }
+        });
+
+        return back()->with('success', "Akun {$user->name} diubah menjadi ".($newState ? 'Aktif' : 'Nonaktif').'.');
     }
 
     public function storeAcademicYear(Request $request): RedirectResponse
@@ -338,6 +346,8 @@ class MasterDataController extends Controller
             ]);
         });
 
+        AcademicYear::forgetCurrentCache();
+
         return back()->with('success', 'Tahun ajaran baru berhasil ditambahkan.');
     }
 
@@ -347,6 +357,8 @@ class MasterDataController extends Controller
             AcademicYear::query()->update(['is_active' => false]);
             $academicYear->update(['is_active' => true]);
         });
+
+        AcademicYear::forgetCurrentCache();
 
         return back()->with('success', "Tahun ajaran {$academicYear->name} ({$academicYear->semester}) diaktifkan.");
     }
@@ -400,13 +412,18 @@ class MasterDataController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        $isActive = (bool) ($validated['is_active'] ?? true);
+        $position = $isActive
+            ? (Teacher::stripInactiveSuffix($validated['position']) ?? 'Guru')
+            : $validated['position'];
+
         Teacher::create([
             'nip' => ($validated['nip'] ?? null) ?: null,
             'nuptk' => ($validated['nuptk'] ?? null) ?: null,
             'name' => $validated['name'],
-            'position' => $validated['position'],
+            'position' => $position,
             'phone' => ($validated['phone'] ?? null) ?: null,
-            'is_active' => (bool) ($validated['is_active'] ?? true),
+            'is_active' => $isActive,
         ]);
 
         return back()->with('success', "Guru {$validated['name']} berhasil ditambahkan beserta QR token.");
@@ -423,23 +440,47 @@ class MasterDataController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        $teacher->update([
-            'nip' => ($validated['nip'] ?? null) ?: null,
-            'nuptk' => array_key_exists('nuptk', $validated) ? ($validated['nuptk'] ?: null) : $teacher->nuptk,
-            'name' => $validated['name'],
-            'position' => $validated['position'],
-            'phone' => ($validated['phone'] ?? null) ?: null,
-            'is_active' => (bool) ($validated['is_active'] ?? $teacher->is_active),
-        ]);
+        $previousActive = (bool) $teacher->is_active;
+        $newActive = (bool) ($validated['is_active'] ?? $teacher->is_active);
+        $position = $newActive
+            ? (Teacher::stripInactiveSuffix($validated['position']) ?? 'Guru')
+            : $validated['position'];
+
+        DB::transaction(function () use ($teacher, $validated, $newActive, $previousActive, $position): void {
+            $teacher->update([
+                'nip' => ($validated['nip'] ?? null) ?: null,
+                'nuptk' => array_key_exists('nuptk', $validated) ? ($validated['nuptk'] ?: null) : $teacher->nuptk,
+                'name' => $validated['name'],
+                'position' => $position,
+                'phone' => ($validated['phone'] ?? null) ?: null,
+                'is_active' => $newActive,
+            ]);
+
+            if ($newActive !== $previousActive) {
+                User::query()->where('teacher_id', $teacher->id)->update(['is_active' => $newActive]);
+            }
+        });
 
         return back()->with('success', "Data {$teacher->name} berhasil diperbarui.");
     }
 
     public function toggleTeacherActive(Teacher $teacher): RedirectResponse
     {
-        $teacher->update(['is_active' => ! $teacher->is_active]);
+        $newState = ! $teacher->is_active;
 
-        return back()->with('success', "Status {$teacher->name} diubah menjadi ".($teacher->is_active ? 'Aktif' : 'Nonaktif').'.');
+        DB::transaction(function () use ($teacher, $newState): void {
+            $updates = ['is_active' => $newState];
+
+            if ($newState) {
+                $updates['position'] = Teacher::stripInactiveSuffix($teacher->position) ?? 'Guru';
+            }
+
+            $teacher->update($updates);
+
+            User::query()->where('teacher_id', $teacher->id)->update(['is_active' => $newState]);
+        });
+
+        return back()->with('success', "Status {$teacher->name} diubah menjadi ".($newState ? 'Aktif' : 'Nonaktif').'.');
     }
 
     public function regenerateTeacherQr(Teacher $teacher): RedirectResponse
@@ -752,10 +793,11 @@ class MasterDataController extends Controller
                         $failureReasons[] = "Baris {$rowIndex}: PegID {$col0} sudah terdaftar";
                         continue;
                     }
+                    $position = Teacher::stripInactiveSuffix(trim((string) ($cells[2] ?? 'Guru'))) ?? 'Guru';
                     Teacher::create([
                         'nip' => $col0 ?: null,
                         'name' => $col1,
-                        'position' => trim((string) ($cells[2] ?? 'Guru')) ?: 'Guru',
+                        'position' => $position,
                         'phone' => trim((string) ($cells[3] ?? '')) ?: null,
                         'is_active' => true,
                     ]);
@@ -844,7 +886,7 @@ class MasterDataController extends Controller
                 $cards[] = [
                     'name' => $t->name,
                     'identifier' => $t->nip ? "PegID {$t->nip}" : 'Guru',
-                    'sub' => $t->position ?: 'Guru',
+                    'sub' => $t->positionLabel(),
                     'token' => $t->qr_token,
                     'qrImage' => $qrGenerator->render($t->qr_token),
                     'badge' => 'KARTU GURU',

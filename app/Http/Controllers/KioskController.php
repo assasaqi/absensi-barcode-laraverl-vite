@@ -3,8 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attendance;
-use App\Models\AttendanceRule;
-use App\Models\Holiday;
 use App\Models\SchoolClass;
 use App\Models\SchoolSetting;
 use App\Models\Student;
@@ -38,8 +36,6 @@ class KioskController extends Controller
             'classes' => $classes->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
             'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false))->values(),
             'todayAttendances' => $attendances,
-            'rules' => AttendanceRule::query()->get()->map(fn ($r) => AttendanceSerializer::rule($r))->values(),
-            'holidays' => Holiday::query()->whereDate('date', $today)->get()->map(fn ($h) => AttendanceSerializer::holiday($h))->values(),
         ]);
     }
 
@@ -60,10 +56,21 @@ class KioskController extends Controller
         $timezone = $setting->timezone ?: 'Asia/Jakarta';
         $today = CarbonImmutable::now($timezone)->toDateString();
 
-        return response()->json([
+        $response = response()->json([
             'today' => $today,
             'attendances' => $this->getTodayAttendances($today, $request->user()),
         ]);
+
+        $response->setEtag(md5((string) $response->getContent()));
+        $response->setPrivate();
+        $response->setMaxAge(0);
+        $response->headers->addCacheControlDirective('no-cache', true);
+
+        if ($response->isNotModified($request)) {
+            return $response;
+        }
+
+        return $response;
     }
 
     /**
@@ -71,7 +78,7 @@ class KioskController extends Controller
      */
     private function getTodayAttendances(string $today, ?User $user = null): array
     {
-        $query = Attendance::query()->whereDate('date', $today);
+        $query = Attendance::query()->where('date', $today);
 
         if ($user && $user->role === 'wali_kelas') {
             $classIds = $user->activeHomeroomClassIds();
@@ -88,7 +95,7 @@ class KioskController extends Controller
             ->orderByDesc('last_scanned_at')
             ->orderByDesc('id')
             ->get()
-            ->map(fn ($a) => AttendanceSerializer::attendance($a))
+            ->map(fn ($a) => AttendanceSerializer::attendanceSummary($a))
             ->values()
             ->all();
     }

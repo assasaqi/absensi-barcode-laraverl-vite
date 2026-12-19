@@ -33,7 +33,7 @@ class GenerateAlpaService
             : CarbonImmutable::now($timezone);
         $dateStr = $dateObj->toDateString();
 
-        $holiday = Holiday::query()->whereDate('date', $dateStr)->first();
+        $holiday = Holiday::query()->where('date', $dateStr)->first();
         if ($holiday) {
             return [
                 'date' => $dateStr,
@@ -66,13 +66,13 @@ class GenerateAlpaService
 
         $createdCount = DB::transaction(function () use ($dateStr, $actorId, $scheduledTeacherIds): int {
             $existingTeachers = Attendance::query()
-                ->whereDate('date', $dateStr)
+                ->where('date', $dateStr)
                 ->where('attendable_type', 'teacher')
                 ->pluck('attendable_id')
                 ->all();
 
             $existingStudents = Attendance::query()
-                ->whereDate('date', $dateStr)
+                ->where('date', $dateStr)
                 ->where('attendable_type', 'student')
                 ->pluck('attendable_id')
                 ->all();
@@ -129,7 +129,7 @@ class GenerateAlpaService
             }
 
             $insertedIds = Attendance::query()
-                ->whereDate('date', $dateStr)
+                ->where('date', $dateStr)
                 ->where('status', 'alpa')
                 ->where(function ($query) use ($missingTeacherIds, $missingStudentIds): void {
                     if ($missingTeacherIds !== []) {

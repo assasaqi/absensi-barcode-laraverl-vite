@@ -1,12 +1,9 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
-import { Eye, EyeSlash, QrCode, SignIn } from '@phosphor-icons/react';
+import { Head, useForm } from '@inertiajs/react';
+import { Eye, EyeSlash, SignIn } from '@phosphor-icons/react';
 import { FormEvent, useState } from 'react';
-import { SharedPageProps } from '../types/attendance';
+import brandLogoVertical from '../../images/logo-presensiqr-vertical.png';
 
 export default function LoginPage() {
-  const { props } = usePage<SharedPageProps>();
-  const logoUrl = props.schoolSetting?.logoUrl;
-
   const { data, setData, post, processing, errors } = useForm({
     username: '',
     password: '',
@@ -24,17 +21,14 @@ export default function LoginPage() {
 
       <main className="login-shell" aria-label="Halaman Masuk">
         <div className="login-header">
-          <div className="login-brand-row">
-            <span className="brand-icon">
-              {logoUrl ? (
-                <img src={logoUrl} alt="" className="login-logo-img" />
-              ) : (
-                <QrCode size={22} weight="bold" aria-hidden="true" />
-              )}
-            </span>
-            <div>
-              <span className="brand-title">PresensiQR</span>
-            </div>
+          <div className="login-brand">
+            <img
+              src={brandLogoVertical}
+              alt="PresensiQR"
+              className="login-brand-logo"
+              width={512}
+              height={512}
+            />
           </div>
 
           <h1 className="login-hero-title">Masuk</h1>

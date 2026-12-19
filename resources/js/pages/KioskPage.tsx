@@ -14,10 +14,11 @@ import {
   WifiSlash,
 } from '@phosphor-icons/react';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useKioskShell } from '../components/AuthenticatedLayout';
 import { NativeDialog } from '../components/NativeDialog';
 import { StatusTag } from '../components/StatusTag';
-import { getJson, HttpStatusError, postJson } from '../services/http';
+import { getJsonConditional, HttpStatusError, postJson } from '../services/http';
 import { playScanSound } from '../services/sound';
 import {
   AttendanceRecord,
@@ -54,7 +55,7 @@ export default function KioskPage() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
-  const { kioskLocked, setKioskLocked, registerUnlockHandler } = useKioskShell();
+  const { kioskLocked, setKioskLocked, registerUnlockHandler, topbarAccessorySlot } = useKioskShell();
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [unlockCredential, setUnlockCredential] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
@@ -75,6 +76,9 @@ export default function KioskPage() {
   const feedbackTimerRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   const wedgeBufferRef = useRef<{ text: string; lastKeyAt: number }>({ text: '', lastKeyAt: 0 });
+  const etagRef = useRef<string | null>(null);
+  const pollInFlightRef = useRef(false);
+  const refreshQueuedRef = useRef(false);
 
   useEffect(() => {
     setTodayAttendances(initialAttendances);
@@ -164,18 +168,67 @@ export default function KioskPage() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const refreshToday = useCallback(async () => {
+  const refreshToday = useCallback(async (force = false) => {
+    if (
+      !force &&
+      (document.visibilityState === 'hidden' ||
+        (typeof navigator !== 'undefined' && !navigator.onLine))
+    ) {
+      return;
+    }
+
+    if (pollInFlightRef.current) {
+      refreshQueuedRef.current = true;
+      return;
+    }
+
+    pollInFlightRef.current = true;
     try {
-      const data = await getJson<{ attendances: AttendanceRecord[] }>('/api/attendance/today');
-      setTodayAttendances(data.attendances);
-    } catch {
-      // silent polling fallback
+      do {
+        refreshQueuedRef.current = false;
+        try {
+          const result = await getJsonConditional<{ attendances: AttendanceRecord[] }>(
+            '/api/attendance/today',
+            etagRef.current,
+          );
+          if (result.status === 200) {
+            etagRef.current = result.etag;
+            if (result.data) {
+              setTodayAttendances(result.data.attendances);
+            }
+          }
+        } catch {
+          // silent polling fallback
+          break;
+        }
+      } while (refreshQueuedRef.current);
+    } finally {
+      pollInFlightRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    const interval = window.setInterval(refreshToday, 15000);
-    return () => window.clearInterval(interval);
+    const poll = () => {
+      if (document.visibilityState !== 'visible') return;
+      void refreshToday();
+    };
+    const resume = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        (typeof navigator === 'undefined' || navigator.onLine)
+      ) {
+        void refreshToday(true);
+      }
+    };
+
+    const interval = window.setInterval(poll, 15000);
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+    };
   }, [refreshToday]);
 
   const scheduleFeedbackClear = useCallback(() => {
@@ -205,7 +258,7 @@ export default function KioskPage() {
           result.tone === 'err' ? 'err' : result.tone === 'warn' ? 'warn' : 'ok',
           mutedRef.current,
         );
-        await refreshToday();
+        await refreshToday(true);
         if (result.ok) {
           router.flushAll();
         }
@@ -398,26 +451,22 @@ export default function KioskPage() {
     <>
       <Head title="Pemindai QR" />
 
-      <div className="kiosk-stage">
-        <div className="page-header">
-          <div>
-            <h1 className="page-title">Pemindai QR Presensi</h1>
-          </div>
-
-          <div className="page-actions">
-            <div
-              className="status-tag"
-              data-tone={isOnline ? 'ok' : 'err'}
-              role="status"
-              title={isOnline ? 'Terhubung ke server' : 'Tidak ada koneksi internet/LAN'}
-            >
-              {isOnline ? <WifiHigh size={15} aria-hidden="true" /> : <WifiSlash size={15} aria-hidden="true" />}
-              <span>{isOnline ? 'Terhubung' : 'Terputus'}</span>
-            </div>
-
-            <div className="status-tag kiosk-clock" data-tone="info">
+      {topbarAccessorySlot &&
+        createPortal(
+          <div className="kiosk-topbar-actions">
+            <div className="status-tag kiosk-clock" data-tone="info" title={`Pukul ${clockText}`}>
               <Clock size={16} aria-hidden="true" />
               <span className="num">{clockText}</span>
+            </div>
+
+            <div
+              className="status-tag status-tag-icon"
+              data-tone={isOnline ? 'ok' : 'err'}
+              role="status"
+              aria-label={isOnline ? 'Terhubung ke server' : 'Tidak ada koneksi internet/LAN'}
+              title={isOnline ? 'Terhubung ke server' : 'Tidak ada koneksi internet/LAN'}
+            >
+              {isOnline ? <WifiHigh size={16} aria-hidden="true" /> : <WifiSlash size={16} aria-hidden="true" />}
             </div>
 
             <button
@@ -443,6 +492,14 @@ export default function KioskPage() {
                 <LockKey size={18} className="icon-amber" aria-hidden="true" />
               </button>
             )}
+          </div>,
+          topbarAccessorySlot,
+        )}
+
+      <div className="kiosk-stage">
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Pemindai QR Presensi</h1>
           </div>
         </div>
 
@@ -546,7 +603,6 @@ export default function KioskPage() {
                         )}
                       </div>
                     )}
-                    <div className="scan-feedback-message">{scanResult.message}</div>
                     {scanResult.scanTime && (
                       <div className="scan-feedback-time">
                         <Clock size={13} aria-hidden="true" />

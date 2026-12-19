@@ -67,6 +67,12 @@ export async function postJson<TResponse>(url: string, body: Record<string, unkn
   return data;
 }
 
+export interface ConditionalJsonResult<TResponse> {
+  status: number;
+  data: TResponse | null;
+  etag: string | null;
+}
+
 export async function getJson<TResponse>(url: string): Promise<TResponse> {
   const response = await fetch(url, {
     credentials: 'same-origin',
@@ -81,4 +87,46 @@ export async function getJson<TResponse>(url: string): Promise<TResponse> {
   }
 
   return (await response.json()) as TResponse;
+}
+
+export async function getJsonConditional<TResponse>(
+  url: string,
+  etag?: string | null,
+): Promise<ConditionalJsonResult<TResponse>> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+  };
+  if (etag) {
+    headers['If-None-Match'] = etag;
+  }
+
+  const response = await fetch(url, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers,
+  });
+
+  if (response.status === 304) {
+    return {
+      status: 304,
+      data: null,
+      etag: response.headers.get('etag') ?? etag ?? null,
+    };
+  }
+
+  if (!response.ok) {
+    throw new HttpStatusError(response.status, `HTTP ${response.status}`);
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.includes('application/json')) {
+    throw new HttpStatusError(response.status, `Respons server tidak valid (HTTP ${response.status}).`);
+  }
+
+  return {
+    status: response.status,
+    data: (await response.json()) as TResponse,
+    etag: response.headers.get('etag'),
+  };
 }

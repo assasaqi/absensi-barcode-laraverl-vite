@@ -25,22 +25,34 @@ class TeachingScheduleTest extends TestCase
         $this->admin = User::query()->where('role', 'admin')->firstOrFail();
     }
 
-    public function test_only_admin_can_access_teaching_schedule_menu(): void
+    public function test_admin_and_piket_can_access_teaching_schedule_menu_while_other_roles_are_forbidden(): void
     {
-        $this->actingAs($this->admin)
-            ->get('/teaching-schedules')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('TeachingSchedulePage')
-                ->has('schedules', 0)
-                ->has('teachers', 5)
-                ->has('classes', 2));
+        $piket = User::query()->where('role', 'piket')->firstOrFail();
+
+        foreach ([$this->admin, $piket] as $user) {
+            $this->actingAs($user)
+                ->get('/teaching-schedules')
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('TeachingSchedulePage')
+                    ->has('schedules', 0)
+                    ->has('teachers', 5)
+                    ->has('classes', 2));
+
+            $this->actingAs($user)
+                ->get('/teaching-schedules/recap')
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('TeachingScheduleRecapPage')
+                    ->has('recap', 5));
+        }
 
         $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
 
-        foreach (['piket', 'wali_kelas', 'guru'] as $role) {
+        foreach (['wali_kelas', 'guru'] as $role) {
             $user = User::query()->where('role', $role)->firstOrFail();
             $this->actingAs($user)->get('/teaching-schedules')->assertForbidden();
+            $this->actingAs($user)->get('/teaching-schedules/recap')->assertForbidden();
             $this->actingAs($user)->post('/teaching-schedules', [
                 'teacher_id' => $teacher->id,
                 'day_of_week' => 1,
@@ -49,6 +61,124 @@ class TeachingScheduleTest extends TestCase
         }
 
         $this->assertSame(0, TeachingSchedule::query()->count());
+    }
+
+    public function test_piket_can_create_update_and_delete_teaching_schedule(): void
+    {
+        $piket = User::query()->where('role', 'piket')->firstOrFail();
+        $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
+        $otherTeacher = Teacher::query()->where('is_active', true)->where('id', '!=', $teacher->id)->firstOrFail();
+
+        $this->actingAs($piket);
+
+        $this->post('/teaching-schedules', [
+            'teacher_id' => $teacher->id,
+            'day_of_week' => 2,
+            'mapel' => 'Informatika',
+            'kelas' => 'VII-A',
+            'jam_ke' => ['Jam ke-1', 'Jam ke-2'],
+            'keterangan' => 'Lab Komputer',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $schedule = TeachingSchedule::query()->firstOrFail();
+        $this->assertSame($teacher->id, (int) $schedule->teacher_id);
+
+        $this->put("/teaching-schedules/{$schedule->id}", [
+            'teacher_id' => $otherTeacher->id,
+            'day_of_week' => 4,
+            'mapel' => 'Matematika',
+            'kelas' => 'VIII-B',
+            'jam_ke' => ['Jam ke-3'],
+            'keterangan' => '',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertDatabaseHas('teaching_schedules', [
+            'id' => $schedule->id,
+            'teacher_id' => $otherTeacher->id,
+            'day_of_week' => 4,
+            'mapel' => 'Matematika',
+            'kelas' => 'VIII-B',
+            'jam_ke' => 'Jam ke-3',
+        ]);
+
+        $this->delete("/teaching-schedules/{$schedule->id}")->assertRedirect()->assertSessionHas('success');
+        $this->assertDatabaseMissing('teaching_schedules', ['id' => $schedule->id]);
+    }
+
+    public function test_admin_can_view_teaching_schedule_recap_with_classes_and_total_hours(): void
+    {
+        $teachers = Teacher::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
+        $first = $teachers[0];
+        $second = $teachers[1];
+
+        // Guru pertama: dua kelas, tiga mata pelajaran, total 7 jam per minggu.
+        TeachingSchedule::create([
+            'teacher_id' => $first->id,
+            'day_of_week' => 3,
+            'mapel' => 'Matematika',
+            'kelas' => 'VII-A',
+            'jam_ke' => 'Jam ke-3',
+        ]);
+        TeachingSchedule::create([
+            'teacher_id' => $first->id,
+            'day_of_week' => 1,
+            'mapel' => 'Matematika',
+            'kelas' => ' vii-a ',
+            'jam_ke' => 'Jam ke-1, Jam ke-2',
+        ]);
+        TeachingSchedule::create([
+            'teacher_id' => $first->id,
+            'day_of_week' => 2,
+            'mapel' => 'Informatika',
+            'kelas' => 'VIII-B',
+            'jam_ke' => 'Jam ke-5, Jam ke-6, Jam ke-7, Jam ke-8',
+        ]);
+
+        // Guru kedua: satu kelas, satu mapel, 1 jam per minggu.
+        TeachingSchedule::create([
+            'teacher_id' => $second->id,
+            'day_of_week' => 4,
+            'mapel' => 'Bahasa Indonesia',
+            'kelas' => 'VII-A',
+            'jam_ke' => 'Jam ke-1',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get('/teaching-schedules/recap')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('TeachingScheduleRecapPage')
+                ->has('recap', 5)
+                ->where('recap.0.teacherId', $first->id)
+                ->where('recap.0.teacherName', $first->name)
+                ->where('recap.0.teacherNip', $first->nip)
+                ->where('recap.0.teacherActive', true)
+                ->where('recap.0.totalHours', 7)
+                ->where('recap.0.classCount', 2)
+                ->where('recap.0.subjectCount', 2)
+                ->has('recap.0.classes', 2)
+                ->where('recap.0.classes.0.name', 'VII-A')
+                ->where('recap.0.classes.0.totalHours', 3)
+                ->has('recap.0.classes.0.subjects', 1)
+                ->where('recap.0.classes.0.subjects.0.mapel', 'Matematika')
+                ->where('recap.0.classes.0.subjects.0.hours', 3)
+                ->where('recap.0.classes.0.subjects.0.days', ['Senin', 'Rabu'])
+                ->where('recap.0.classes.1.name', 'VIII-B')
+                ->where('recap.0.classes.1.totalHours', 4)
+                ->where('recap.0.classes.1.subjects.0.mapel', 'Informatika')
+                ->where('recap.0.classes.1.subjects.0.hours', 4)
+                ->where('recap.0.classes.1.subjects.0.days', ['Selasa'])
+                ->where('recap.1.teacherId', $second->id)
+                ->where('recap.1.totalHours', 1)
+                ->where('recap.1.classCount', 1)
+                ->where('recap.1.classes.0.name', 'VII-A')
+                ->where('recap.1.classes.0.subjects.0.mapel', 'Bahasa Indonesia')
+                ->where('recap.2.totalHours', 0)
+                ->where('recap.2.classCount', 0)
+                ->where('recap.2.classes', []));
     }
 
     public function test_admin_can_create_update_and_delete_teaching_schedule(): void
@@ -322,5 +452,100 @@ class TeachingScheduleTest extends TestCase
             'attendable_id' => $unscheduledTeacher->id,
         ]);
         $this->assertSame(9, Attendance::query()->whereDate('date', '2026-08-12')->where('status', 'alpa')->count());
+    }
+
+    public function test_saving_schedule_fills_generic_teacher_position_but_keeps_specific_positions(): void
+    {
+        $this->actingAs($this->admin);
+
+        $generic = Teacher::query()->create([
+            'nip' => '199901012024011001',
+            'name' => 'Guru Baru, S.Pd',
+            'position' => 'Guru Mata Pelajaran',
+            'is_active' => true,
+        ]);
+        $structural = Teacher::query()->create([
+            'nip' => '198001012005011001',
+            'name' => 'Kepala Madrasah, M.Pd',
+            'position' => 'Kepala Madrasah',
+            'is_active' => true,
+        ]);
+
+        $this->post('/teaching-schedules', [
+            'teacher_id' => $generic->id,
+            'day_of_week' => 1,
+            'mapel' => 'Informatika',
+            'kelas' => 'VII-A',
+            'jam_ke' => ['Jam ke-1'],
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame('Guru Informatika', $generic->fresh()->position);
+
+        // Update jadwal ke guru dengan jabatan struktural: jabatan tidak ditimpa.
+        $schedule = TeachingSchedule::query()->firstOrFail();
+        $this->put("/teaching-schedules/{$schedule->id}", [
+            'teacher_id' => $structural->id,
+            'day_of_week' => 2,
+            'mapel' => 'Fikih',
+            'kelas' => 'VII-A',
+            'jam_ke' => ['Jam ke-2'],
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame('Kepala Madrasah', $structural->fresh()->position);
+    }
+
+    public function test_empty_teacher_position_is_filled_with_inactive_suffix_preserved(): void
+    {
+        $this->actingAs($this->admin);
+
+        $empty = Teacher::query()->create([
+            'nip' => '199901012024011009',
+            'name' => 'Guru Kosong, S.Pd',
+            'position' => '',
+            'is_active' => true,
+        ]);
+        $inactive = Teacher::query()->create([
+            'nip' => '199901012024011010',
+            'name' => 'Guru Nonaktif, S.Pd',
+            'position' => 'Guru (Nonaktif)',
+            'is_active' => false,
+        ]);
+
+        $empty->syncPositionFromMapel('Bahasa Arab');
+        $inactive->syncPositionFromMapel('Seni Budaya');
+
+        $this->assertSame('Guru Bahasa Arab', $empty->fresh()->position);
+        $this->assertSame('Guru Seni Budaya (Nonaktif)', $inactive->fresh()->position);
+    }
+
+    public function test_backfill_migration_syncs_generic_positions_from_existing_schedules(): void
+    {
+        $teachers = Teacher::query()->where('is_active', true)->orderBy('id')->take(2)->get();
+        $first = $teachers[0];
+        $second = $teachers[1];
+
+        $first->update(['position' => 'Guru Mata Pelajaran']);
+        $second->update(['position' => 'Kepala Madrasah']);
+
+        TeachingSchedule::create([
+            'teacher_id' => $first->id,
+            'day_of_week' => 1,
+            'mapel' => 'Bahasa Arab',
+            'kelas' => 'VII-A',
+            'jam_ke' => 'Jam ke-1',
+        ]);
+        TeachingSchedule::create([
+            'teacher_id' => $second->id,
+            'day_of_week' => 2,
+            'mapel' => 'Fikih',
+            'kelas' => 'VII-A',
+            'jam_ke' => 'Jam ke-2',
+        ]);
+
+        $migration = require database_path('migrations/2026_12_18_000002_sync_teacher_positions_from_schedules.php');
+        $migration->up();
+
+        $this->assertSame('Guru Bahasa Arab', $first->fresh()->position);
+        $this->assertSame('Kepala Madrasah', $second->fresh()->position);
     }
 }

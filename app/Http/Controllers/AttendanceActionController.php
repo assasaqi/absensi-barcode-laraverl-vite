@@ -75,7 +75,7 @@ class AttendanceActionController extends Controller
         }
 
         $existing = Attendance::query()
-            ->whereDate('date', $validated['date'])
+            ->where('date', $validated['date'])
             ->where('attendable_type', $validated['attendable_type'])
             ->where('attendable_id', $validated['attendable_id'])
             ->first();

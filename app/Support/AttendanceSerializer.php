@@ -53,7 +53,7 @@ class AttendanceSerializer
             'nip' => $teacher->nip ?? '',
             'nuptk' => $teacher->nuptk ?? '',
             'name' => $teacher->name,
-            'position' => $teacher->position,
+            'position' => $teacher->positionLabel(),
             'phone' => $teacher->phone ?? '',
             'qrToken' => $includeQrToken ? $teacher->qr_token : '',
             'isActive' => (bool) $teacher->is_active,
@@ -113,6 +113,26 @@ class AttendanceSerializer
             'name' => $holiday->name,
             'description' => $holiday->description ?? '',
             'isNational' => (bool) $holiday->is_national,
+        ];
+    }
+
+    /**
+     * Compact payload for list, polling, and report screens that only need
+     * the attendance value itself (without audit/scanner metadata).
+     *
+     * @return array<string, mixed>
+     */
+    public static function attendanceSummary(Attendance $attendance): array
+    {
+        return [
+            'id' => (int) $attendance->id,
+            'date' => $attendance->date?->format('Y-m-d') ?? '',
+            'attendableType' => $attendance->attendable_type,
+            'attendableId' => (int) $attendance->attendable_id,
+            'checkIn' => $attendance->check_in,
+            'checkOut' => $attendance->check_out,
+            'status' => $attendance->status,
+            'notes' => $attendance->notes ?? '',
         ];
     }
 

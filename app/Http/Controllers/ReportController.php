@@ -61,9 +61,12 @@ class ReportController extends Controller
         if ($isWali) {
             $studentsQuery->whereIn('class_id', $homeroomClassIds === [] ? [-1] : $homeroomClassIds);
         }
-        $students = $studentsQuery->get();
+        if ($target === 'student' && $selectedClassId !== 'all' && ctype_digit($selectedClassId)) {
+            $studentsQuery->where('class_id', (int) $selectedClassId);
+        }
+        $students = $target === 'student' ? $studentsQuery->get() : collect();
 
-        $teachers = $isWali
+        $teachers = $isWali || $target !== 'teacher'
             ? collect()
             : Teacher::query()->orderBy('name')->get();
 
@@ -74,7 +77,7 @@ class ReportController extends Controller
             ->whereBetween('date', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->where('attendable_type', $target)
             ->orderBy('date');
-        if ($target === 'student' && $isWali) {
+        if ($target === 'student' && ($isWali || ($selectedClassId !== 'all' && ctype_digit($selectedClassId)))) {
             $studentIds = $students->pluck('id')->all();
             $attendancesQuery->whereIn('attendable_id', $studentIds === [] ? [-1] : $studentIds);
         }
@@ -95,7 +98,7 @@ class ReportController extends Controller
             'classes' => $classes->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
             'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false))->values(),
             'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false))->values(),
-            'attendances' => $attendances->map(fn ($a) => AttendanceSerializer::attendance($a))->values(),
+            'attendances' => $attendances->map(fn ($a) => AttendanceSerializer::attendanceSummary($a))->values(),
             'holidays' => $holidays->map(fn ($h) => AttendanceSerializer::holiday($h))->values(),
         ]);
     }
@@ -354,9 +357,12 @@ class ReportController extends Controller
         if ($isWali) {
             $studentsQuery->whereIn('class_id', $homeroomClassIds === [] ? [-1] : $homeroomClassIds);
         }
-        $students = $studentsQuery->get();
+        if ($target === 'student' && $selectedClassId !== 'all' && ctype_digit($selectedClassId)) {
+            $studentsQuery->where('class_id', (int) $selectedClassId);
+        }
+        $students = $target === 'student' ? $studentsQuery->get() : collect();
 
-        $teachers = $isWali
+        $teachers = $isWali || $target !== 'teacher'
             ? collect()
             : Teacher::query()->orderBy('name')->get();
 
@@ -364,15 +370,13 @@ class ReportController extends Controller
             $attendances = collect();
         } else {
             $attendancesQuery = Attendance::query()
-                ->whereDate('date', $selectedDate)
+                ->where('date', $selectedDate)
+                ->where('attendable_type', $target)
                 ->orderByDesc('date')
                 ->orderBy('id');
 
-            if ($isWali) {
-                $studentIds = $students->pluck('id')->all();
-                $attendancesQuery->where('attendable_type', 'student')
-                    ->whereIn('attendable_id', $studentIds === [] ? [-1] : $studentIds);
-            }
+            $entityIds = ($target === 'teacher' ? $teachers : $students)->pluck('id')->all();
+            $attendancesQuery->whereIn('attendable_id', $entityIds === [] ? [-1] : $entityIds);
 
             $attendances = $attendancesQuery->get();
         }
@@ -392,7 +396,7 @@ class ReportController extends Controller
             'classes' => $classes->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
             'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false))->values(),
             'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false))->values(),
-            'attendances' => $attendances->map(fn ($a) => AttendanceSerializer::attendance($a))->values(),
+            'attendances' => $attendances->map(fn ($a) => AttendanceSerializer::attendanceSummary($a))->values(),
             'logs' => $logs->map(fn ($l) => AttendanceSerializer::log($l))->values(),
         ]);
     }
@@ -424,7 +428,7 @@ class ReportController extends Controller
         $ids = $entities->pluck('id')->all();
 
         $attMap = Attendance::query()
-            ->whereDate('date', $date)
+            ->where('date', $date)
             ->where('attendable_type', $target)
             ->whereIn('attendable_id', $ids === [] ? [-1] : $ids)
             ->get()
@@ -448,7 +452,7 @@ class ReportController extends Controller
                 $rows[] = [
                     $idx + 1,
                     $entity->name,
-                    $entity->position ?: '-',
+                    $entity->positionLabel(),
                     $att?->check_in ?: '-',
                     $att?->check_out ?: '-',
                     ReportFormatter::statusLabel($att?->status),

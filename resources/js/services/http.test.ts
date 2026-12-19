@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getJson, HttpStatusError, postJson } from './http';
+import { getJson, getJsonConditional, HttpStatusError, postJson } from './http';
 
 describe('http service (CSRF & error handling)', () => {
   afterEach(() => {
@@ -81,5 +81,40 @@ describe('http service (CSRF & error handling)', () => {
     expect(okRes.attendances).toEqual([]);
 
     await expect(getJson('/api/attendance/today')).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('supports conditional JSON requests with ETag and 304 responses', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ today: '2026-12-18', attendances: [] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json', etag: '"etag-1"' },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 304, headers: { etag: '"etag-1"' } }));
+
+    const first = await getJsonConditional<{ today: string; attendances: unknown[] }>(
+      '/api/attendance/today',
+    );
+    expect(first.status).toBe(200);
+    expect(first.etag).toBe('"etag-1"');
+    expect(first.data?.today).toBe('2026-12-18');
+
+    const second = await getJsonConditional<{ today: string; attendances: unknown[] }>(
+      '/api/attendance/today',
+      first.etag,
+    );
+    expect(second).toEqual({ status: 304, data: null, etag: '"etag-1"' });
+
+    const [, secondInit] = fetchSpy.mock.calls[1];
+    const secondHeaders = secondInit?.headers as Record<string, string>;
+    expect(secondHeaders['If-None-Match']).toBe('"etag-1"');
+    expect(secondInit?.cache).toBe('no-store');
+  });
+
+  it('throws on non-OK conditional requests', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('Forbidden', { status: 403 }));
+    await expect(getJsonConditional('/api/attendance/today')).rejects.toMatchObject({ status: 403 });
   });
 });

@@ -8,7 +8,7 @@ Panduan ini mencakup langkah deploy **PresensiQR** (Laravel 13 + Inertia.js + Re
 
 Pastikan server cPanel memenuhi syarat berikut:
 
-- **PHP versi ≥ 8.3** (atur di menu **Select PHP Version** atau **MultiPHP Manager**).
+- **PHP versi ≥ 8.3** (atur di menu **Select PHP Version** atau **MultiPHP Manager**) dengan **OPcache aktif**.
 - **Ekstensi PHP aktif:** `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `gd` *(wajib untuk cetak QR PDF)*, `dom`, `xml`, dan `zip` *(untuk ekspor/impor `.xlsx` native; jika mati otomatis fallback `.csv`)*.
 - **SSL / HTTPS aktif** (AutoSSL / Let's Encrypt) — **wajib** agar kamera QR (`getUserMedia`) dan *Screen Wake Lock* di layar Kiosk dapat digunakan.
 - **Database MySQL / MariaDB** + user database dengan hak akses **ALL PRIVILEGES**.
@@ -67,6 +67,7 @@ Pastikan server cPanel memenuhi syarat berikut:
 
 1. Di `/home/USER_CPANEL/absen-qrcode`, salin `.env.production.example` menjadi `.env`.
 2. Edit `.env`: isi `APP_URL` (`https://...`), `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, serta `INIT_SCHOOL_*` dan `INIT_ADMIN_*` untuk akun Super Admin awal.
+   - Template produksi sudah memakai `SESSION_DRIVER=file`, `CACHE_STORE=file`, dan `QUEUE_CONNECTION=sync` agar beban tulis-baca sesi/cache tidak membebani MySQL shared hosting. Jika hosting menyediakan APCu/Redis dan Anda ingin memakainya, ganti `CACHE_STORE` sesuai ekstensi yang aktif.
    - Jadwal mengajar diisi manual oleh admin melalui menu **Data → Jadwal Mengajar** (guru, hari, mapel, kelas, jam ke, keterangan). Generate Alpa hanya menandai guru yang memiliki jadwal pada hari tersebut berdasarkan data jadwal di database aplikasi ini.
 3. Pastikan izin folder `storage/` dan `bootstrap/cache/` dapat ditulis (`chmod -R 775 storage bootstrap/cache`).
 4. Jalankan perintah berikut melalui **Terminal cPanel / SSH**:
@@ -77,8 +78,18 @@ Pastikan server cPanel memenuhi syarat berikut:
    php artisan db:seed --class=ProductionSeeder --force
    php artisan optimize
    ```
-   *(Catatan: tidak perlu menjalankan `php artisan storage:link` karena logo sekolah dilayani melalui rute aman `/school-logo`.)*
-5. Setelah `ProductionSeeder` selesai, hapus baris `INIT_ADMIN_PASSWORD` dan `INIT_ADMIN_KIOSK_PIN` dari file `.env`.
+   *(Catatan: tidak perlu menjalankan `php artisan storage:link` karena logo sekolah dilayani melalui rute aman `/school-logo`. `php artisan optimize` sekarang berhasil penuh termasuk `route:cache`, `config:cache`, dan `view:cache`.)*
+5. Pastikan `public/.htaccess` ikut terunggah. File ini sudah mengatur cache 1 tahun untuk aset ber-hash di `public/build/assets/` serta kompresi gzip/brotli. Di cPanel, pastikan modul `mod_headers`, `mod_deflate`, dan (jika tersedia) `mod_brotli` aktif.
+6. Setelah `ProductionSeeder` selesai, hapus baris `INIT_ADMIN_PASSWORD` dan `INIT_ADMIN_KIOSK_PIN` dari file `.env`.
+
+### Update aplikasi di server (setelah unggah ZIP update)
+```bash
+cd ~/absen-qrcode
+php artisan migrate --force
+php artisan optimize:clear
+php artisan optimize
+```
+Pastikan tidak ada file `public/hot` di server; file itu hanya untuk mode pengembangan lokal.
 
 ---
 

@@ -1,5 +1,6 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
+  ChartBar,
   Plus,
   Trash,
   Warning,
@@ -433,6 +434,11 @@ export default function TeachingSchedulePage() {
           )}
 
           <div className="schedule-toolbar-actions">
+            <Link href="/teaching-schedules/recap" className="btn btn-tonal">
+              <md-ripple />
+              <ChartBar size={18} aria-hidden="true" />
+              <span>Rekap Jadwal Mengajar</span>
+            </Link>
             <button type="button" className="btn btn-primary" onClick={() => openCreate()}>
               <Plus size={18} aria-hidden="true" />
               <span>Tambah Jadwal</span>

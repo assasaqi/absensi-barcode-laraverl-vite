@@ -102,11 +102,11 @@ export interface AttendanceRecord {
   attendableId: number;
   checkIn: string | null;
   checkOut: string | null;
-  lastScannedAt: string | null;
+  lastScannedAt?: string | null;
   status: AttendanceStatus;
   notes: string;
-  recordedBy: number | null;
-  updatedBy: number | null;
+  recordedBy?: number | null;
+  updatedBy?: number | null;
 }
 
 export interface AttendanceLog {

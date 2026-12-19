@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Cache;
 
 class User extends Authenticatable
 {
@@ -57,17 +58,29 @@ class User extends Authenticatable
      *
      * @return list<int>
      */
+    /** @var list<int>|null */
+    private ?array $homeroomClassIdsCache = null;
+
     public function activeHomeroomClassIds(): array
     {
         if (! $this->teacher_id) {
             return [];
         }
 
-        return SchoolClass::query()
-            ->where('homeroom_teacher_id', $this->teacher_id)
-            ->whereHas('academicYear', fn ($q) => $q->where('is_active', true))
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        if ($this->homeroomClassIdsCache !== null) {
+            return $this->homeroomClassIdsCache;
+        }
+
+        $version = (int) Cache::rememberForever('school_structure.version', fn () => 1);
+
+        return $this->homeroomClassIdsCache = Cache::rememberForever(
+            "user:{$this->teacher_id}:homeroom_class_ids:v{$version}",
+            fn () => SchoolClass::query()
+                ->where('homeroom_teacher_id', $this->teacher_id)
+                ->whereHas('academicYear', fn ($q) => $q->where('is_active', true))
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all(),
+        );
     }
 }

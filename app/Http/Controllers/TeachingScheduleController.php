@@ -79,12 +79,117 @@ class TeachingScheduleController extends Controller
         ]);
     }
 
+    public function recap(Request $request): Response
+    {
+        $schedules = TeachingSchedule::query()
+            ->with(['teacher:id,name,nip,nuptk,position,is_active'])
+            ->orderBy('day_of_week')
+            ->orderBy('id')
+            ->get();
+
+        $teachers = Teacher::query()
+            ->orderByDesc('is_active')
+            ->orderBy('name')
+            ->get(['id', 'name', 'nip', 'nuptk', 'position', 'is_active']);
+
+        $schedulesByTeacher = $schedules->groupBy('teacher_id');
+        $canonicalClassNames = SchoolClass::query()
+            ->orderBy('name')
+            ->pluck('name')
+            ->mapWithKeys(fn ($name): array => [
+                $this->normalizeClass((string) $name) => trim((string) $name),
+            ])
+            ->all();
+
+        $recap = $teachers
+            ->map(function (Teacher $teacher) use ($schedulesByTeacher, $canonicalClassNames): array {
+                /** @var \Illuminate\Support\Collection<int, TeachingSchedule> $rows */
+                $rows = $schedulesByTeacher->get($teacher->id, collect());
+                $classes = [];
+                $subjectKeys = [];
+
+                foreach ($rows as $row) {
+                    $hours = count($this->parseJamSlots($row->jam_ke));
+                    $className = trim((string) $row->kelas) !== '' ? trim((string) $row->kelas) : '-';
+                    $classKey = $this->normalizeClass($className) ?: '-';
+                    $mapel = trim((string) $row->mapel) !== '' ? trim((string) $row->mapel) : '-';
+
+                    if (! isset($classes[$classKey])) {
+                        $classes[$classKey] = [
+                            'name' => $canonicalClassNames[$classKey] ?? $className,
+                            'totalHours' => 0,
+                            'subjects' => [],
+                        ];
+                    }
+
+                    $subjectKey = mb_strtolower($mapel);
+                    $subjectKeys[$subjectKey] = true;
+
+                    if (! isset($classes[$classKey]['subjects'][$subjectKey])) {
+                        $classes[$classKey]['subjects'][$subjectKey] = [
+                            'mapel' => $mapel,
+                            'hours' => 0,
+                            'days' => [],
+                        ];
+                    }
+
+                    $classes[$classKey]['totalHours'] += $hours;
+                    $classes[$classKey]['subjects'][$subjectKey]['hours'] += $hours;
+
+                    $dayLabel = self::DAY_LABELS[(int) $row->day_of_week] ?? null;
+                    if (
+                        $dayLabel !== null
+                        && ! in_array($dayLabel, $classes[$classKey]['subjects'][$subjectKey]['days'], true)
+                    ) {
+                        $classes[$classKey]['subjects'][$subjectKey]['days'][] = $dayLabel;
+                    }
+                }
+
+                uasort(
+                    $classes,
+                    static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']),
+                );
+
+                $classList = array_values(array_map(static function (array $class): array {
+                    $subjects = array_values($class['subjects']);
+                    usort(
+                        $subjects,
+                        static fn (array $a, array $b): int => strnatcasecmp($a['mapel'], $b['mapel']),
+                    );
+
+                    return [
+                        'name' => $class['name'],
+                        'totalHours' => $class['totalHours'],
+                        'subjects' => $subjects,
+                    ];
+                }, $classes));
+
+                return [
+                    'teacherId' => (int) $teacher->id,
+                    'teacherName' => $teacher->name,
+                    'teacherNip' => $teacher->nip,
+                    'teacherPosition' => $teacher->positionLabel(),
+                    'teacherActive' => (bool) $teacher->is_active,
+                    'classes' => $classList,
+                    'totalHours' => (int) array_sum(array_column($classList, 'totalHours')),
+                    'classCount' => count($classList),
+                    'subjectCount' => count($subjectKeys),
+                ];
+            })
+            ->values();
+
+        return Inertia::render('TeachingScheduleRecapPage', [
+            'recap' => $recap,
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validateSchedule($request);
         $this->ensureNoConflicts($validated);
 
         TeachingSchedule::query()->create($validated);
+        $this->syncTeacherPosition((int) $validated['teacher_id'], (string) $validated['mapel']);
 
         return back()->with('success', 'Jadwal mengajar berhasil ditambahkan.');
     }
@@ -95,6 +200,7 @@ class TeachingScheduleController extends Controller
         $this->ensureNoConflicts($validated, $teachingSchedule);
 
         $teachingSchedule->update($validated);
+        $this->syncTeacherPosition((int) $validated['teacher_id'], (string) $validated['mapel']);
 
         return back()->with('success', 'Jadwal mengajar berhasil diperbarui.');
     }
@@ -104,6 +210,16 @@ class TeachingScheduleController extends Controller
         $teachingSchedule->delete();
 
         return back()->with('success', 'Jadwal mengajar berhasil dihapus.');
+    }
+
+    /**
+     * Lengkapi jabatan guru yang masih umum ("Guru" / "Guru Mata Pelajaran")
+     * mengikuti mata pelajaran pada jadwal yang baru disimpan. Jabatan
+     * struktural atau jabatan khusus tidak ditimpa.
+     */
+    private function syncTeacherPosition(int $teacherId, string $mapel): void
+    {
+        Teacher::query()->find($teacherId)?->syncPositionFromMapel($mapel);
     }
 
     /**

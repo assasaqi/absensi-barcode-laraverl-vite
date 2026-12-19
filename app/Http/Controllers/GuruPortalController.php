@@ -77,7 +77,7 @@ class GuruPortalController extends Controller
         $todayAttendance = Attendance::query()
             ->where('attendable_type', 'teacher')
             ->where('attendable_id', $teacher->id)
-            ->whereDate('date', $today)
+            ->where('date', $today)
             ->first();
 
         $monthAttendances = Attendance::query()
@@ -110,8 +110,8 @@ class GuruPortalController extends Controller
             'filters' => [
                 'month' => $selectedMonth,
             ],
-            'todayAttendance' => $todayAttendance ? AttendanceSerializer::attendance($todayAttendance) : null,
-            'monthAttendances' => $monthAttendances->map(fn ($a) => AttendanceSerializer::attendance($a))->values(),
+            'todayAttendance' => $todayAttendance ? AttendanceSerializer::attendanceSummary($todayAttendance) : null,
+            'monthAttendances' => $monthAttendances->map(fn ($a) => AttendanceSerializer::attendanceSummary($a))->values(),
         ]);
     }
 

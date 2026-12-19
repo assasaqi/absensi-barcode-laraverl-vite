@@ -7,6 +7,7 @@ use App\Models\AttendanceLog;
 use App\Models\Holiday;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeachingSchedule;
 use App\Models\User;
 use App\Services\AttendanceScanService;
 use Carbon\CarbonImmutable;
@@ -122,11 +123,69 @@ class AttendanceScanStateMachineTest extends TestCase
         $this->assertSame('ALREADY_CHECKED_OUT', $resDupOut['code']);
     }
 
+    public function test_teacher_without_schedule_on_today_is_blocked_with_scan_notification(): void
+    {
+        $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
+        $monday = '2026-08-03';
+
+        // Jadwal di hari lain tidak dianggap sebagai jadwal hari ini
+        TeachingSchedule::create([
+            'teacher_id' => $teacher->id,
+            'day_of_week' => 2, // Selasa
+            'mapel' => 'Matematika',
+            'kelas' => 'VII-A',
+        ]);
+
+        $blocked = $this->service->processScan(
+            $teacher->qr_token,
+            $this->piket,
+            CarbonImmutable::parse("{$monday} 07:00:00", 'Asia/Jakarta') // Senin
+        );
+        $this->assertFalse($blocked['ok']);
+        $this->assertSame(422, $blocked['httpStatus']);
+        $this->assertSame('NO_TEACHING_SCHEDULE', $blocked['code']);
+        $this->assertSame('warn', $blocked['tone']);
+        $this->assertSame('Tidak Ada Jadwal Mengajar', $blocked['headline']);
+        $this->assertStringContainsString('tidak memiliki jadwal mengajar', $blocked['message']);
+        $this->assertSame($teacher->name, $blocked['entityName']);
+        $this->assertSame($teacher->position, $blocked['entityRoleLabel']);
+        $this->assertSame('teacher', $blocked['entityType']);
+        $this->assertDatabaseMissing('attendances', [
+            'date' => $monday,
+            'attendable_type' => 'teacher',
+            'attendable_id' => $teacher->id,
+        ]);
+
+        // Setelah guru memiliki jadwal di hari Senin, presensi dapat dilakukan
+        TeachingSchedule::create([
+            'teacher_id' => $teacher->id,
+            'day_of_week' => 1, // Senin
+            'mapel' => 'Matematika',
+            'kelas' => 'VII-A',
+        ]);
+
+        $allowed = $this->service->processScan(
+            $teacher->qr_token,
+            $this->piket,
+            CarbonImmutable::parse("{$monday} 07:00:00", 'Asia/Jakarta')
+        );
+        $this->assertTrue($allowed['ok']);
+        $this->assertSame('CHECK_IN_SUCCESS', $allowed['code']);
+        $this->assertSame('hadir', $allowed['status']);
+    }
+
     public function test_check_in_is_rejected_before_rule_start_time(): void
     {
         $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
         $student = Student::query()->where('is_active', true)->firstOrFail();
         $monday = '2026-08-03';
+
+        TeachingSchedule::create([
+            'teacher_id' => $teacher->id,
+            'day_of_week' => 1, // Senin
+            'mapel' => 'Matematika',
+            'kelas' => 'VII-A',
+        ]);
 
         // Teacher rule starts 06:45, student rule starts 07:00
         $teacherEarly = $this->service->processScan(
@@ -213,6 +272,80 @@ class AttendanceScanStateMachineTest extends TestCase
             'attendance_id' => $alpaRec->id,
             'action' => 'alpa_override',
         ]);
+    }
+
+    public function test_reactivating_teacher_or_linked_account_restores_scan_eligibility(): void
+    {
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
+        $linkedUser = User::query()->where('teacher_id', $teacher->id)->firstOrFail();
+        $monday = '2026-08-03';
+
+        TeachingSchedule::create([
+            'teacher_id' => $teacher->id,
+            'day_of_week' => 1, // Senin
+            'mapel' => 'Matematika',
+            'kelas' => 'VII-A',
+        ]);
+
+        // Data lama: jabatan guru aktif masih mengandung akhiran "(Nonaktif)"
+        $teacher->update(['position' => 'Guru Matematika (Nonaktif)']);
+
+        // Nonaktifkan guru: akun tertaut ikut nonaktif dan scan ditolak
+        $this->actingAs($admin)
+            ->post("/teachers/{$teacher->id}/toggle-active")
+            ->assertRedirect();
+        $this->assertFalse($teacher->fresh()->is_active);
+        $this->assertFalse($linkedUser->fresh()->is_active);
+
+        $blocked = $this->service->processScan(
+            $teacher->qr_token,
+            $this->piket,
+            CarbonImmutable::parse("{$monday} 07:00:00", 'Asia/Jakarta')
+        );
+        $this->assertFalse($blocked['ok']);
+        $this->assertSame('INACTIVE_ENTITY', $blocked['code']);
+
+        // Aktifkan kembali dari menu akun pengguna: status guru ikut aktif dan scan berhasil
+        $this->actingAs($admin)
+            ->post("/users/{$linkedUser->id}/toggle-active")
+            ->assertRedirect();
+        $this->assertTrue($linkedUser->fresh()->is_active);
+        $this->assertTrue($teacher->fresh()->is_active);
+
+        $allowed = $this->service->processScan(
+            $teacher->qr_token,
+            $this->piket,
+            CarbonImmutable::parse("{$monday} 07:00:00", 'Asia/Jakarta')
+        );
+        $this->assertTrue($allowed['ok']);
+        $this->assertSame('CHECK_IN_SUCCESS', $allowed['code']);
+        // Notifikasi scan guru aktif tidak menampilkan akhiran "(Nonaktif)"
+        $this->assertSame('Guru Matematika', $allowed['entityRoleLabel']);
+    }
+
+    public function test_toggling_teacher_status_syncs_linked_user_account_both_ways(): void
+    {
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
+        $linkedUser = User::query()->where('teacher_id', $teacher->id)->firstOrFail();
+        $teacher->update(['position' => 'Guru Bahasa Inggris (Nonaktif)']);
+
+        // Nonaktifkan guru -> akun ikut nonaktif
+        $this->actingAs($admin)->post("/teachers/{$teacher->id}/toggle-active")->assertRedirect();
+        $this->assertFalse($teacher->fresh()->is_active);
+        $this->assertFalse($linkedUser->fresh()->is_active);
+
+        // Aktifkan guru -> akun ikut aktif kembali dan akhiran "(Nonaktif)" pada jabatan dibersihkan
+        $this->actingAs($admin)->post("/teachers/{$teacher->id}/toggle-active")->assertRedirect();
+        $this->assertTrue($teacher->fresh()->is_active);
+        $this->assertTrue($linkedUser->fresh()->is_active);
+        $this->assertSame('Guru Bahasa Inggris', $teacher->fresh()->position);
+
+        // Nonaktifkan akun -> guru ikut nonaktif
+        $this->actingAs($admin)->post("/users/{$linkedUser->id}/toggle-active")->assertRedirect();
+        $this->assertFalse($linkedUser->fresh()->is_active);
+        $this->assertFalse($teacher->fresh()->is_active);
     }
 
     public function test_kiosk_api_endpoint_requires_auth_and_validates_payload(): void

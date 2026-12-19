@@ -54,7 +54,7 @@ class DashboardController extends Controller
             ? collect()
             : Teacher::query()->where('is_active', true)->orderBy('name')->get();
 
-        $attendanceQuery = Attendance::query()->whereDate('date', $today);
+        $attendanceQuery = Attendance::query()->where('date', $today);
         if ($isWali) {
             $studentIds = $students->pluck('id')->all();
             $attendanceQuery->where('attendable_type', 'student')
@@ -67,9 +67,9 @@ class DashboardController extends Controller
             'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false))->values(),
             'classes' => $classes->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
             'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false))->values(),
-            'todayAttendances' => $todayAttendances->map(fn ($a) => AttendanceSerializer::attendance($a))->values(),
+            'todayAttendances' => $todayAttendances->map(fn ($a) => AttendanceSerializer::attendanceSummary($a))->values(),
             'rules' => AttendanceRule::query()->orderBy('target_type')->orderBy('day_of_week')->get()->map(fn ($r) => AttendanceSerializer::rule($r))->values(),
-            'todayHoliday' => ($holiday = Holiday::query()->whereDate('date', $today)->first()) ? AttendanceSerializer::holiday($holiday) : null,
+            'todayHoliday' => ($holiday = Holiday::query()->where('date', $today)->first()) ? AttendanceSerializer::holiday($holiday) : null,
         ]);
     }
 }
