@@ -13,7 +13,9 @@ import type { FormEvent } from 'react';
 import { DatePickerInput } from '../components/DatePickerInput';
 import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
+import { RowActionMenu } from '../components/RowActionMenu';
 import { StatusTag } from '../components/StatusTag';
+import { TimePickerInput } from '../components/TimePickerInput';
 import {
   MONTH_SHORT,
   formatDisplayDateLong,
@@ -554,23 +556,31 @@ export default function ReportsPage() {
               <table className="report-table report-table-daily">
                 <colgroup>
                   <col style={{ width: isAdmin ? '4%' : '4.5%' }} />
-                  <col style={{ width: isTeacher ? (isAdmin ? '22%' : '24%') : (isAdmin ? '19%' : '20.5%') }} />
+                  <col
+                    className={isTeacher ? 'col-nama-guru' : undefined}
+                    style={{ width: isTeacher ? (isAdmin ? '18%' : '19.5%') : (isAdmin ? '19%' : '20.5%') }}
+                  />
                   {!isTeacher && <col style={{ width: isAdmin ? '10.5%' : '11%' }} />}
                   {!isTeacher && <col style={{ width: isAdmin ? '5%' : '5.5%' }} />}
-                  <col style={{ width: isTeacher ? (isAdmin ? '19.5%' : '21.5%') : (isAdmin ? '10%' : '10.5%') }} />
+                  <col
+                    className={isTeacher ? 'col-jabatan' : undefined}
+                    style={{ width: isTeacher ? (isAdmin ? '18%' : '19.5%') : (isAdmin ? '10%' : '10.5%') }}
+                  />
                   <col style={{ width: isAdmin ? '8.5%' : '9%' }} />
                   <col style={{ width: isAdmin ? '8.5%' : '9%' }} />
                   <col style={{ width: isAdmin ? '11.5%' : '12%' }} />
-                  <col style={{ width: isTeacher ? (isAdmin ? '17%' : '20%') : (isAdmin ? '14%' : '18%') }} />
+                  <col style={{ width: isTeacher ? (isAdmin ? '22.5%' : '26.5%') : (isAdmin ? '14%' : '18%') }} />
                   {isAdmin && <col style={{ width: '9%' }} />}
                 </colgroup>
                 <thead>
                   <tr>
                     <th scope="col">No</th>
-                    <th scope="col">Nama</th>
+                    <th scope="col" className={isTeacher ? 'col-nama-guru' : undefined}>Nama</th>
                     {!isTeacher && <th scope="col">NISN</th>}
                     {!isTeacher && <th scope="col" style={{ textAlign: 'center' }}>L/P</th>}
-                    <th scope="col">{isTeacher ? 'Jabatan' : 'Kelas'}</th>
+                    <th scope="col" className={isTeacher ? 'col-jabatan' : undefined}>
+                      {isTeacher ? 'Jabatan' : 'Kelas'}
+                    </th>
                     <th scope="col">Masuk</th>
                     <th scope="col">Pulang</th>
                     <th scope="col">Status</th>
@@ -601,14 +611,18 @@ export default function ReportsPage() {
                       return (
                         <tr key={entity.id}>
                           <td className="num">{idx + 1}</td>
-                          <td className="cell-wrap" style={{ fontWeight: 600 }}>{entity.name}</td>
+                          <td className={isTeacher ? 'cell-wrap col-nama-guru' : 'cell-wrap'} style={{ fontWeight: 600 }}>
+                            <span className="col-equal-text">{entity.name}</span>
+                          </td>
                           {!isTeacher && <td className="num">{(entity as Student).nisn || '-'}</td>}
                           {!isTeacher && (
                             <td className="num" style={{ textAlign: 'center' }}>
                               {(entity as Student).gender || '-'}
                             </td>
                           )}
-                          <td className="cell-wrap">{groupLabel}</td>
+                          <td className={isTeacher ? 'cell-wrap col-jabatan' : 'cell-wrap'}>
+                            <span className="col-equal-text">{groupLabel}</span>
+                          </td>
                           <td className="num">{rec?.checkIn ?? '-'}</td>
                           <td className="num">{rec?.checkOut ?? '-'}</td>
                           <td>
@@ -634,26 +648,44 @@ export default function ReportsPage() {
                           {isAdmin && (
                             <td className="no-print" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                               {rec ? (
-                                <button
-                                  type="button"
-                                  className="report-note-action"
-                                  onClick={() => openEditDialog(entity, rec)}
-                                  aria-label={`Edit kehadiran ${entity.name}`}
-                                  title="Edit status & catatan kehadiran"
-                                >
-                                  <PencilSimple size={15} className="icon-amber" aria-hidden="true" />
-                                </button>
+                                <RowActionMenu
+                                  ariaLabel={`Aksi kehadiran ${entity.name}`}
+                                  actions={[
+                                    {
+                                      key: 'edit',
+                                      label: 'Edit Kehadiran',
+                                      className: 'report-note-action',
+                                      title: 'Edit status & catatan kehadiran',
+                                      ariaLabel: `Edit kehadiran ${entity.name}`,
+                                      icon: <PencilSimple size={15} className="icon-amber" aria-hidden="true" />,
+                                      desktopContent: (
+                                        <PencilSimple size={15} className="icon-amber" aria-hidden="true" />
+                                      ),
+                                      onClick: () => openEditDialog(entity, rec),
+                                    },
+                                  ]}
+                                />
                               ) : (
-                                <button
-                                  type="button"
-                                  className="report-status-input"
-                                  onClick={() => openCreateDialog(entity)}
-                                  aria-label={`Input kehadiran ${entity.name}`}
-                                  title="Input Sakit / Izin / Dinas / Alpa"
-                                >
-                                  <PlusCircle size={13} className="icon-green" aria-hidden="true" />
-                                  <span>Input</span>
-                                </button>
+                                <RowActionMenu
+                                  ariaLabel={`Aksi kehadiran ${entity.name}`}
+                                  actions={[
+                                    {
+                                      key: 'create',
+                                      label: 'Input Kehadiran',
+                                      className: 'report-status-input',
+                                      title: 'Input Sakit / Izin / Dinas / Alpa',
+                                      ariaLabel: `Input kehadiran ${entity.name}`,
+                                      icon: <PlusCircle size={13} className="icon-green" aria-hidden="true" />,
+                                      desktopContent: (
+                                        <>
+                                          <PlusCircle size={13} className="icon-green" aria-hidden="true" />
+                                          <span>Input</span>
+                                        </>
+                                      ),
+                                      onClick: () => openCreateDialog(entity),
+                                    },
+                                  ]}
+                                />
                               )}
                             </td>
                           )}
@@ -875,26 +907,22 @@ export default function ReportsPage() {
             <div className="attendance-time-grid">
               <div className="field">
                 <label htmlFor="attendance-check-in">Jam Masuk</label>
-                <input
+                <TimePickerInput
                   id="attendance-check-in"
-                  type="time"
-                  step={1}
-                  className="control-input"
                   value={formCheckIn}
-                  onChange={(e) => setFormCheckIn(e.target.value)}
+                  onChange={setFormCheckIn}
                   disabled={savingAttendance}
+                  withSeconds
                 />
               </div>
               <div className="field">
                 <label htmlFor="attendance-check-out">Jam Pulang</label>
-                <input
+                <TimePickerInput
                   id="attendance-check-out"
-                  type="time"
-                  step={1}
-                  className="control-input"
                   value={formCheckOut}
-                  onChange={(e) => setFormCheckOut(e.target.value)}
+                  onChange={setFormCheckOut}
                   disabled={savingAttendance}
+                  withSeconds
                 />
               </div>
             </div>

@@ -60,6 +60,7 @@ export interface Teacher {
   nuptk?: string;
   name: string;
   position: string;
+  additionalTasks: string[];
   phone: string;
   qrToken: string;
   isActive: boolean;

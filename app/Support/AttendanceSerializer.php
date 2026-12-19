@@ -54,6 +54,7 @@ class AttendanceSerializer
             'nuptk' => $teacher->nuptk ?? '',
             'name' => $teacher->name,
             'position' => $teacher->positionLabel(),
+            'additionalTasks' => $teacher->additionalTaskLabels(),
             'phone' => $teacher->phone ?? '',
             'qrToken' => $includeQrToken ? $teacher->qr_token : '',
             'isActive' => (bool) $teacher->is_active,

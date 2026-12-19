@@ -12,7 +12,7 @@ import {
   WEEKDAY_SHORT,
 } from '../services/date';
 
-function useAnchoredPopover(onOpen?: () => void) {
+export function useAnchoredPopover(onOpen?: () => void) {
   const rawId = useId();
   const safeId = rawId.replace(/:/g, '');
   const popoverId = `picker-pop-${safeId}`;

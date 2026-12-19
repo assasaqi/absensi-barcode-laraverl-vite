@@ -35,11 +35,17 @@ interface TeacherScheduleRow {
   keterangan: string;
 }
 
+interface TeacherPicketRow {
+  id: number;
+  dayOfWeek: number;
+}
+
 interface GuruPageProps extends SharedPageProps {
   activeReportTab: GuruTab;
   today: string;
   teacher: Teacher;
   teachingSchedules: TeacherScheduleRow[];
+  picketSchedules: TeacherPicketRow[];
   filters: {
     month: string;
   };
@@ -101,6 +107,7 @@ export default function GuruPage() {
     today,
     teacher,
     teachingSchedules,
+    picketSchedules = [],
     filters,
     todayAttendance,
     monthAttendances,
@@ -135,6 +142,13 @@ export default function GuruPage() {
 
   const scheduleRows = teachingSchedules ?? [];
   const teacherChipStyle = useMemo(() => teacherToneStyle(teacher.id), [teacher.id]);
+  const picketDaySet = useMemo(
+    () => new Set((picketSchedules ?? []).map((row) => row.dayOfWeek)),
+    [picketSchedules],
+  );
+  const picketDayNames = SCHEDULE_DAYS.filter((day) => picketDaySet.has(day)).map(
+    (day) => SCHEDULE_DAY_LABELS[day],
+  );
 
   const monthSummary = useMemo(() => {
     const counts = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, dinas: 0, alpa: 0 };
@@ -221,7 +235,7 @@ export default function GuruPage() {
     : '-';
   const printSubtitle =
     tab === 'schedule'
-      ? `Jadwal Mingguan · ${teacherIdentity} · Tahun Ajaran ${activeYearLabel}`
+      ? `Jadwal Mingguan · Piket: ${picketDayNames.length > 0 ? picketDayNames.join(', ') : '-'} · ${teacherIdentity} · Tahun Ajaran ${activeYearLabel}`
       : `Bulan: ${formatDisplayMonth(selectedMonth)} · ${teacherIdentity}`;
 
   return (
@@ -238,10 +252,6 @@ export default function GuruPage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">{tab === 'schedule' ? 'Jadwal Mengajar' : 'Presensi Saya'}</h1>
-            <div className="cell-sub" style={{ marginTop: '0.25rem' }}>
-              {teacher.position}
-              {teacher.nip ? ` · PegID ${teacher.nip}` : ''}
-            </div>
           </div>
         </div>
 
@@ -331,7 +341,7 @@ export default function GuruPage() {
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Riwayat kehadiran harian">
-              <table className="report-table">
+              <table className="report-table teacher-history-table">
                 <thead>
                   <tr>
                     <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
@@ -377,10 +387,11 @@ export default function GuruPage() {
         )}
 
         {tab === 'schedule' && (
+          <>
           <section className="panel-table schedule-panel">
             <div className="panel-table-head no-print">
               <div>
-                <h2 className="panel-table-title">Jadwal Mingguan</h2>
+                <h2 className="panel-table-title">Jadwal Mengajar Mingguan</h2>
                 <div className="cell-sub">{teacherIdentity}</div>
               </div>
               <div className="page-actions panel-table-actions">
@@ -465,6 +476,42 @@ export default function GuruPage() {
               </span>
             </div>
           </section>
+
+          <section className="panel-table" aria-label="Jadwal piket saya">
+            <div className="panel-table-head no-print">
+              <div>
+                <h2 className="panel-table-title">Jadwal Piket Saya</h2>
+                <div className="cell-sub">Tugas piket guru mingguan</div>
+              </div>
+            </div>
+            <div className="picket-teacher-grid">
+              {SCHEDULE_DAYS.map((day) => {
+                const isPicketDay = picketDaySet.has(day);
+                return (
+                  <div
+                    key={day}
+                    className="picket-teacher-day"
+                    data-active={isPicketDay ? 'true' : undefined}
+                  >
+                    <span className="picket-teacher-day-label">
+                      {SCHEDULE_DAY_LABELS[day]}
+                    </span>
+                    <span className="picket-teacher-day-status">
+                      {isPicketDay ? 'Piket' : '—'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="panel-table-foot num">
+              <span>
+                {picketSchedules.length > 0
+                  ? `${picketSchedules.length} hari piket per minggu`
+                  : 'Belum ada jadwal piket.'}
+              </span>
+            </div>
+          </section>
+          </>
         )}
 
         <PrintReportFooter schoolSetting={schoolSetting} signedDateIso={today} />

@@ -423,9 +423,6 @@ export default function MonthlyReportPage() {
         <div className="page-header no-print">
           <div>
             <h1 className="page-title">Rekap Bulanan</h1>
-            <div className="cell-sub" style={{ marginTop: '0.25rem' }}>
-              Pilih {isTeacher ? 'guru' : 'siswa'} untuk melihat matriks atau pratinjau PDF rekap bulanan.
-            </div>
           </div>
         </div>
 
@@ -552,9 +549,15 @@ export default function MonthlyReportPage() {
             <table className="report-table report-table-monthly">
               <colgroup>
                 <col style={{ width: '4%' }} />
-                <col style={{ width: isTeacher ? '20%' : '22%' }} />
+                <col
+                  className={isTeacher ? 'col-nama-guru' : undefined}
+                  style={{ width: isTeacher ? '19%' : '22%' }}
+                />
                 {!isTeacher && <col style={{ width: '10.5%' }} />}
-                <col style={{ width: isTeacher ? '18%' : '12%' }} />
+                <col
+                  className={isTeacher ? 'col-jabatan' : undefined}
+                  style={{ width: isTeacher ? '19%' : '12%' }}
+                />
                 <col style={{ width: '8%' }} />
                 <col style={{ width: isTeacher ? '9%' : '9.5%' }} />
                 <col style={{ width: '7.5%' }} />
@@ -566,9 +569,11 @@ export default function MonthlyReportPage() {
               <thead>
                 <tr>
                   <th scope="col">No</th>
-                  <th scope="col">Nama</th>
+                  <th scope="col" className={isTeacher ? 'col-nama-guru' : undefined}>Nama</th>
                   {!isTeacher && <th scope="col">NISN</th>}
-                  <th scope="col">{isTeacher ? 'Jabatan' : 'Kelas'}</th>
+                  <th scope="col" className={isTeacher ? 'col-jabatan' : undefined}>
+                    {isTeacher ? 'Jabatan' : 'Kelas'}
+                  </th>
                   <th scope="col" className="col-num-center">Hadir</th>
                   <th scope="col" className="col-num-center">Terlambat</th>
                   <th scope="col" className="col-num-center">Sakit</th>
@@ -606,9 +611,13 @@ export default function MonthlyReportPage() {
                         }}
                       >
                         <td className="num">{idx + 1}</td>
-                        <td className="cell-wrap" style={{ fontWeight: 600 }}>{entity.name}</td>
+                        <td className={isTeacher ? 'cell-wrap col-nama-guru' : 'cell-wrap'} style={{ fontWeight: 600 }}>
+                          <span className="col-equal-text">{entity.name}</span>
+                        </td>
                         {!isTeacher && <td className="num">{(entity as Student).nisn || '-'}</td>}
-                        <td className="cell-wrap">{group}</td>
+                        <td className={isTeacher ? 'cell-wrap col-jabatan' : 'cell-wrap'}>
+                          <span className="col-equal-text">{group}</span>
+                        </td>
                         <td className="num col-num-center">{summary.hadir}</td>
                         <td className="num col-num-center">{summary.terlambat}</td>
                         <td className="num col-num-center">{summary.sakit}</td>

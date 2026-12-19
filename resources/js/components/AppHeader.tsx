@@ -3,7 +3,6 @@ import {
   Buildings,
   CalendarCheck,
   CalendarDots,
-  CaretDown,
   ChartBar,
   ChalkboardTeacher,
   ClockCounterClockwise,
@@ -18,7 +17,7 @@ import {
   UsersThree,
   X,
 } from '@phosphor-icons/react';
-import { Fragment, useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import brandLogoHorizontal from '../../images/logo-presensiqr-horizontal.png';
 import { SharedPageProps } from '../types/attendance';
 
@@ -64,7 +63,7 @@ function useNavModel() {
             id: 'reports-teacher',
             href: '/reports/daily?target=teacher',
             label: 'Laporan Guru',
-            icon: <ChalkboardTeacher size={16} className="icon-blue" aria-hidden="true" />,
+            icon: <ChalkboardTeacher size={18} className="icon-blue" aria-hidden="true" />,
             isActive: (path, target) =>
               path.startsWith('/reports') &&
               path !== '/reports/logs' &&
@@ -75,7 +74,7 @@ function useNavModel() {
             id: 'reports-student',
             href: '/reports/daily?target=student',
             label: 'Laporan Siswa',
-            icon: <Student size={16} className="icon-green" aria-hidden="true" />,
+            icon: <Student size={18} className="icon-green" aria-hidden="true" />,
             isActive: (path, target) =>
               path.startsWith('/reports') &&
               path !== '/reports/logs' &&
@@ -86,7 +85,7 @@ function useNavModel() {
             id: 'reports-monthly',
             href: '/reports/monthly',
             label: 'Rekap Bulanan',
-            icon: <CalendarDots size={16} className="icon-orange" aria-hidden="true" />,
+            icon: <CalendarDots size={18} className="icon-orange" aria-hidden="true" />,
             isActive: (path) => path === '/reports/monthly',
           },
           ...(isAdmin
@@ -95,7 +94,7 @@ function useNavModel() {
                   id: 'reports-logs',
                   href: '/reports/logs',
                   label: 'Audit Log',
-                  icon: <ClockCounterClockwise size={16} className="icon-purple" aria-hidden="true" />,
+                  icon: <ClockCounterClockwise size={18} className="icon-purple" aria-hidden="true" />,
                   isActive: (path: string) => path === '/reports/logs',
                 },
               ]
@@ -107,14 +106,14 @@ function useNavModel() {
               id: 'reports-daily-wali',
               href: '/reports/daily',
               label: 'Laporan Harian',
-              icon: <FileText size={16} className="icon-blue" aria-hidden="true" />,
+              icon: <FileText size={18} className="icon-blue" aria-hidden="true" />,
               isActive: (path) => path === '/reports/daily' || path === '/reports',
             },
             {
               id: 'reports-monthly-wali',
               href: '/reports/monthly',
               label: 'Rekap Bulanan',
-              icon: <CalendarDots size={16} className="icon-orange" aria-hidden="true" />,
+              icon: <CalendarDots size={18} className="icon-orange" aria-hidden="true" />,
               isActive: (path) => path === '/reports/monthly',
             },
           ]
@@ -124,8 +123,16 @@ function useNavModel() {
     id: 'master-schedules',
     href: '/teaching-schedules',
     label: 'Jadwal Mengajar',
-    icon: <CalendarCheck size={16} className="icon-pink" aria-hidden="true" />,
+    icon: <CalendarCheck size={18} className="icon-pink" aria-hidden="true" />,
     isActive: (path) => path.startsWith('/teaching-schedules'),
+  };
+
+  const picketSubItem: SubNavItem = {
+    id: 'master-pickets',
+    href: '/picket-schedules',
+    label: 'Jadwal Piket',
+    icon: <CalendarDots size={18} className="icon-teal" aria-hidden="true" />,
+    isActive: (path) => path.startsWith('/picket-schedules'),
   };
 
   const masterSubItems: SubNavItem[] = isAdmin
@@ -134,27 +141,28 @@ function useNavModel() {
           id: 'master-students',
           href: '/students',
           label: 'Data Siswa',
-          icon: <Student size={16} className="icon-cyan" aria-hidden="true" />,
+          icon: <Student size={18} className="icon-cyan" aria-hidden="true" />,
           isActive: (path) => path.startsWith('/students'),
         },
         {
           id: 'master-teachers',
           href: '/teachers',
           label: 'Data Guru',
-          icon: <ChalkboardTeacher size={16} className="icon-teal" aria-hidden="true" />,
+          icon: <ChalkboardTeacher size={18} className="icon-teal" aria-hidden="true" />,
           isActive: (path) => path.startsWith('/teachers'),
         },
         {
           id: 'master-classes',
           href: '/classes',
           label: 'Data Kelas',
-          icon: <Buildings size={16} className="icon-amber" aria-hidden="true" />,
+          icon: <Buildings size={18} className="icon-amber" aria-hidden="true" />,
           isActive: (path) => path.startsWith('/classes'),
         },
         scheduleSubItem,
+        picketSubItem,
       ]
     : isPiket
-      ? [scheduleSubItem]
+      ? [scheduleSubItem, picketSubItem]
       : [];
 
   const allNavItems: NavItem[] = [
@@ -198,7 +206,7 @@ function useNavModel() {
     {
       id: 'master',
       href: isAdmin ? '/students' : '/teaching-schedules',
-      matchPrefix: isAdmin ? ['/students', '/teachers', '/classes', '/teaching-schedules'] : ['/teaching-schedules'],
+      matchPrefix: isAdmin ? ['/students', '/teachers', '/classes', '/teaching-schedules', '/picket-schedules'] : ['/teaching-schedules', '/picket-schedules'],
       label: 'Data Master',
       icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,
       visible: isManager,
@@ -259,6 +267,15 @@ function useNavModel() {
   };
 }
 
+interface FlatNavLink {
+  id: string;
+  href: string;
+  label: string;
+  icon: React.ReactNode;
+  section: string;
+  isActive: boolean;
+}
+
 function NavMenuList({
   navItems,
   currentPath,
@@ -272,117 +289,56 @@ function NavMenuList({
   listClassName: string;
   onNavigate?: () => void;
 }) {
-  const instanceId = useId();
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    for (const item of navItems) {
-      if (item.children && item.children.length > 0 && item.matchPrefix.some((p) => currentPath.startsWith(p))) {
-        initial[item.id] = true;
+  const entries: FlatNavLink[] = [];
+  for (const item of navItems) {
+    if (item.children && item.children.length > 0) {
+      for (const sub of item.children) {
+        entries.push({
+          id: sub.id,
+          href: sub.href,
+          label: sub.label,
+          icon: sub.icon,
+          section: item.section,
+          isActive: sub.isActive(currentPath, activeTarget),
+        });
       }
+    } else {
+      entries.push({
+        id: item.id,
+        href: item.href,
+        label: item.label,
+        icon: item.icon,
+        section: item.section,
+        isActive: item.matchPrefix.some((prefix) => currentPath.startsWith(prefix)),
+      });
     }
-    return initial;
-  });
-
-  useEffect(() => {
-    setExpandedGroups((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const item of navItems) {
-        if (item.children && item.children.length > 0 && item.matchPrefix.some((p) => currentPath.startsWith(p))) {
-          if (!next[item.id]) {
-            next[item.id] = true;
-            changed = true;
-          }
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [currentPath, navItems]);
+  }
 
   return (
     <ul className={listClassName}>
-      {navItems.map((item, index) => {
-        const isCurrentGroup = item.matchPrefix.some((prefix) => currentPath.startsWith(prefix));
-        const hasChildren = Boolean(item.children && item.children.length > 0);
-        const sectionLabel =
-          item.section !== navItems[index - 1]?.section ? (
+      {entries.map((entry, index) => (
+        <Fragment key={entry.id}>
+          {entry.section !== entries[index - 1]?.section ? (
             <li className="nav-section-label" aria-hidden="true">
-              {item.section}
+              {entry.section}
             </li>
-          ) : null;
-
-        if (hasChildren && item.children) {
-          const isExpanded = Boolean(expandedGroups[item.id]);
-          const submenuId = `${instanceId}-submenu-${item.id}`;
-
-          return (
-            <Fragment key={item.id}>
-              {sectionLabel}
-              <li>
-                <button
-                  type="button"
-                  className="nav-link"
-                  aria-expanded={isExpanded}
-                  aria-controls={submenuId}
-                  data-active-group={isCurrentGroup ? 'true' : undefined}
-                  onClick={() =>
-                    setExpandedGroups((prev) => ({
-                      ...prev,
-                      [item.id]: !prev[item.id],
-                    }))
-                  }
-                >
-                  <md-ripple />
-                  {item.icon}
-                  <span>{item.label}</span>
-                  <CaretDown size={15} className="nav-link-chevron" aria-hidden="true" />
-                </button>
-                <ul id={submenuId} className="nav-submenu-list" hidden={!isExpanded}>
-                  {item.children.map((sub) => {
-                    const isSubCurrent = sub.isActive(currentPath, activeTarget);
-                    return (
-                      <li key={sub.id}>
-                        <Link
-                          href={sub.href}
-                          className="nav-link nav-sublink"
-                          prefetch
-                          cacheFor="30s"
-                          aria-current={isSubCurrent ? 'page' : undefined}
-                          onClick={onNavigate}
-                        >
-                          <md-ripple />
-                          {sub.icon}
-                          <span>{sub.label}</span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
-            </Fragment>
-          );
-        }
-
-        return (
-          <Fragment key={item.id}>
-            {sectionLabel}
-            <li>
-              <Link
-                href={item.href}
-                className="nav-link"
-                prefetch
-                cacheFor="30s"
-                aria-current={isCurrentGroup ? 'page' : undefined}
-                onClick={onNavigate}
-              >
-                <md-ripple />
-                {item.icon}
-                <span>{item.label}</span>
-              </Link>
-            </li>
-          </Fragment>
-        );
-      })}
+          ) : null}
+          <li>
+            <Link
+              href={entry.href}
+              className="nav-link"
+              prefetch
+              cacheFor="30s"
+              aria-current={entry.isActive ? 'page' : undefined}
+              onClick={onNavigate}
+            >
+              <md-ripple />
+              {entry.icon}
+              <span>{entry.label}</span>
+            </Link>
+          </li>
+        </Fragment>
+      ))}
     </ul>
   );
 }
@@ -599,7 +555,7 @@ export function AppTopbar({
           {kioskLocked ? (
             <button type="button" className="btn btn-primary btn-sm" onClick={onRequestUnlock}>
               <md-ripple />
-              <LockKey size={16} aria-hidden="true" />
+              <LockKey size={18} aria-hidden="true" />
               <span>Buka Kunci</span>
             </button>
           ) : (

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Attendance;
 use App\Models\SchoolSetting;
 use App\Models\Teacher;
+use App\Models\TeacherPicketSchedule;
 use App\Models\TeachingSchedule;
 use App\Models\User;
 use App\Support\AttendanceSerializer;
@@ -102,9 +103,20 @@ class GuruPortalController extends Controller
             ])
             ->values();
 
+        $picketSchedules = TeacherPicketSchedule::query()
+            ->where('teacher_id', $teacher->id)
+            ->orderBy('day_of_week')
+            ->get()
+            ->map(fn (TeacherPicketSchedule $row): array => [
+                'id' => $row->id,
+                'dayOfWeek' => $row->day_of_week,
+            ])
+            ->values();
+
         return Inertia::render('GuruPage', [
             'activeReportTab' => $tab,
             'teachingSchedules' => $teachingSchedules,
+            'picketSchedules' => $picketSchedules,
             'today' => $today,
             'teacher' => AttendanceSerializer::teacher($teacher, includeQrToken: false),
             'filters' => [

@@ -3,6 +3,8 @@ import { Check, ImageSquare, PencilSimple, Plus, Trash, UploadSimple } from '@ph
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { DatePickerInput } from '../components/DatePickerInput';
 import { NativeDialog } from '../components/NativeDialog';
+import { RowActionMenu, type RowAction } from '../components/RowActionMenu';
+import { TimePickerInput } from '../components/TimePickerInput';
 import { AcademicYear, AttendanceRule, Holiday, Role, SharedPageProps, Teacher, User } from '../types/attendance';
 
 type SettingsTab = 'school' | 'operational' | 'users' | 'holidays';
@@ -576,21 +578,24 @@ export default function SettingsPage() {
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           {!y.isActive ? (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-tonal"
-                              onClick={() =>
-                                setConfirmState({
-                                  title: 'Aktifkan Tahun Ajaran',
-                                  message: `Ubah periode aktif menjadi ${y.name} (${y.semester === 'genap' ? 'Genap' : 'Ganjil'})? Rombel aktif dan cakupan Wali Kelas akan mengikuti periode ini.`,
-                                  confirmLabel: 'Aktifkan Periode',
-                                  onConfirm: () => router.post(`/academic-years/${y.id}/activate`, {}, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <Check size={14} className="icon-green" aria-hidden="true" />
-                              <span>Aktifkan</span>
-                            </button>
+                            <RowActionMenu
+                              ariaLabel={`Aksi tahun ajaran ${y.name}`}
+                              actions={[
+                                {
+                                  key: 'activate',
+                                  label: 'Aktifkan',
+                                  className: 'btn btn-sm btn-tonal',
+                                  icon: <Check size={14} className="icon-green" aria-hidden="true" />,
+                                  onClick: () =>
+                                    setConfirmState({
+                                      title: 'Aktifkan Tahun Ajaran',
+                                      message: `Ubah periode aktif menjadi ${y.name} (${y.semester === 'genap' ? 'Genap' : 'Ganjil'})? Rombel aktif dan cakupan Wali Kelas akan mengikuti periode ini.`,
+                                      confirmLabel: 'Aktifkan Periode',
+                                      onConfirm: () => router.post(`/academic-years/${y.id}/activate`, {}, { preserveScroll: true }),
+                                    }),
+                                },
+                              ]}
+                            />
                           ) : (
                             <span className="cell-sub">Sedang aktif</span>
                           )}
@@ -648,28 +653,31 @@ export default function SettingsPage() {
                           <td className="num">{r.checkInCutoffTime}</td>
                           <td className="num">{r.checkOutStartTime}</td>
                           <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                            <div className="row-actions">
-                              <button type="button" className="btn btn-sm" onClick={() => openRuleEdit(r)}>
-                                <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                                <span>Edit</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-danger"
-                                onClick={() =>
-                                  setConfirmState({
-                                    title: 'Hapus Aturan Jam',
-                                    message: `Yakin ingin menghapus aturan jam ${r.targetType === 'teacher' ? 'Guru' : 'Siswa'} (${dayLabel})?`,
-                                    confirmLabel: 'Hapus Aturan',
-                                    danger: true,
-                                    onConfirm: () => router.delete(`/attendance-rules/${r.id}`, { preserveScroll: true }),
-                                  })
-                                }
-                              >
-                                <Trash size={14} aria-hidden="true" />
-                                <span>Hapus</span>
-                              </button>
-                            </div>
+                            <RowActionMenu
+                              ariaLabel={`Aksi aturan jam ${r.targetType === 'teacher' ? 'Guru' : 'Siswa'} ${dayLabel}`}
+                              actions={[
+                                {
+                                  key: 'edit',
+                                  label: 'Edit',
+                                  icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
+                                  onClick: () => openRuleEdit(r),
+                                },
+                                {
+                                  key: 'delete',
+                                  label: 'Hapus',
+                                  tone: 'danger',
+                                  icon: <Trash size={14} aria-hidden="true" />,
+                                  onClick: () =>
+                                    setConfirmState({
+                                      title: 'Hapus Aturan Jam',
+                                      message: `Yakin ingin menghapus aturan jam ${r.targetType === 'teacher' ? 'Guru' : 'Siswa'} (${dayLabel})?`,
+                                      confirmLabel: 'Hapus Aturan',
+                                      danger: true,
+                                      onConfirm: () => router.delete(`/attendance-rules/${r.id}`, { preserveScroll: true }),
+                                    }),
+                                },
+                              ]}
+                            />
                           </td>
                         </tr>
                       );
@@ -710,6 +718,31 @@ export default function SettingsPage() {
                 <tbody>
                   {users.map((u, idx) => {
                     const isSelf = auth.user?.id === u.id;
+                    const actions: RowAction[] = [
+                      {
+                        key: 'edit',
+                        label: 'Edit',
+                        icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
+                        onClick: () => openUserEdit(u),
+                      },
+                    ];
+                    if (!isSelf) {
+                      actions.push({
+                        key: 'toggle',
+                        label: u.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                        tone: u.isActive ? 'danger' : 'default',
+                        onClick: () =>
+                          setConfirmState({
+                            title: u.isActive ? 'Nonaktifkan Akun' : 'Aktifkan Akun',
+                            message: u.isActive
+                              ? `Nonaktifkan akun ${u.name}? Pengguna ini tidak dapat masuk ke sistem sampai diaktifkan kembali.`
+                              : `Aktifkan kembali akun ${u.name}?`,
+                            confirmLabel: u.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                            danger: u.isActive,
+                            onConfirm: () => router.post(`/users/${u.id}/toggle-active`, {}, { preserveScroll: true }),
+                          }),
+                      });
+                    }
                     return (
                       <tr key={u.id}>
                         <td className="num">{idx + 1}</td>
@@ -734,31 +767,7 @@ export default function SettingsPage() {
                           </span>
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <div className="row-actions">
-                            <button type="button" className="btn btn-sm" onClick={() => openUserEdit(u)}>
-                              <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                              <span>Edit</span>
-                            </button>
-                            {!isSelf && (
-                              <button
-                                type="button"
-                                className={u.isActive ? 'btn btn-sm btn-danger' : 'btn btn-sm'}
-                                onClick={() =>
-                                  setConfirmState({
-                                    title: u.isActive ? 'Nonaktifkan Akun' : 'Aktifkan Akun',
-                                    message: u.isActive
-                                      ? `Nonaktifkan akun ${u.name}? Pengguna ini tidak dapat masuk ke sistem sampai diaktifkan kembali.`
-                                      : `Aktifkan kembali akun ${u.name}?`,
-                                    confirmLabel: u.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                    danger: u.isActive,
-                                    onConfirm: () => router.post(`/users/${u.id}/toggle-active`, {}, { preserveScroll: true }),
-                                  })
-                                }
-                              >
-                                <span>{u.isActive ? 'Nonaktifkan' : 'Aktifkan'}</span>
-                              </button>
-                            )}
-                          </div>
+                          <RowActionMenu ariaLabel={`Aksi akun ${u.name}`} actions={actions} />
                         </td>
                       </tr>
                     );
@@ -814,22 +823,25 @@ export default function SettingsPage() {
                         </td>
                         <td className="cell-sub">{h.description || '-'}</td>
                         <td style={{ textAlign: 'right' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-danger"
-                            onClick={() =>
-                              setConfirmState({
-                                title: 'Hapus Hari Libur',
-                                message: `Yakin ingin menghapus hari libur "${h.name}" (${h.date})?`,
-                                confirmLabel: 'Hapus',
-                                danger: true,
-                                onConfirm: () => router.delete(`/holidays/${h.id}`, { preserveScroll: true }),
-                              })
-                            }
-                          >
-                            <Trash size={14} aria-hidden="true" />
-                            <span>Hapus</span>
-                          </button>
+                          <RowActionMenu
+                            ariaLabel={`Aksi hari libur ${h.name}`}
+                            actions={[
+                              {
+                                key: 'delete',
+                                label: 'Hapus',
+                                tone: 'danger',
+                                icon: <Trash size={14} aria-hidden="true" />,
+                                onClick: () =>
+                                  setConfirmState({
+                                    title: 'Hapus Hari Libur',
+                                    message: `Yakin ingin menghapus hari libur "${h.name}" (${h.date})?`,
+                                    confirmLabel: 'Hapus',
+                                    danger: true,
+                                    onConfirm: () => router.delete(`/holidays/${h.id}`, { preserveScroll: true }),
+                                  }),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     ))
@@ -1020,12 +1032,10 @@ export default function SettingsPage() {
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="rl-in">Jam Masuk</label>
-                <input
+                <TimePickerInput
                   id="rl-in"
-                  type="time"
-                  className="control-input num"
                   value={ruleForm.data.check_in_time}
-                  onChange={(e) => ruleForm.setData('check_in_time', e.target.value)}
+                  onChange={(nextValue) => ruleForm.setData('check_in_time', nextValue)}
                   required
                 />
               </div>
@@ -1045,12 +1055,10 @@ export default function SettingsPage() {
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="rl-cut">Batas Masuk</label>
-                <input
+                <TimePickerInput
                   id="rl-cut"
-                  type="time"
-                  className="control-input num"
                   value={ruleForm.data.check_in_cutoff_time}
-                  onChange={(e) => ruleForm.setData('check_in_cutoff_time', e.target.value)}
+                  onChange={(nextValue) => ruleForm.setData('check_in_cutoff_time', nextValue)}
                   required
                 />
                 {ruleForm.errors.check_in_cutoff_time && (
@@ -1059,12 +1067,10 @@ export default function SettingsPage() {
               </div>
               <div className="field">
                 <label htmlFor="rl-out">Mulai Pulang</label>
-                <input
+                <TimePickerInput
                   id="rl-out"
-                  type="time"
-                  className="control-input num"
                   value={ruleForm.data.check_out_start_time}
-                  onChange={(e) => ruleForm.setData('check_out_start_time', e.target.value)}
+                  onChange={(nextValue) => ruleForm.setData('check_out_start_time', nextValue)}
                   required
                 />
                 {ruleForm.errors.check_out_start_time && (

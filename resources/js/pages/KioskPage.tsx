@@ -670,6 +670,43 @@ export default function KioskPage() {
                 </tbody>
               </table>
             </div>
+
+            <div className="mobile-record-list" aria-label="Daftar kehadiran hari ini versi mobile">
+              {todayAttendances.length === 0 ? (
+                <div className="mobile-record-card">
+                  <p className="cell-sub" style={{ margin: 0, textAlign: 'center' }}>Belum ada pemindaian hari ini.</p>
+                </div>
+              ) : (
+                todayAttendances.map((rec) => {
+                  const isTeacher = rec.attendableType === 'teacher';
+                  const teacher = isTeacher ? teacherMap.get(rec.attendableId) : undefined;
+                  const student = !isTeacher ? studentMap.get(rec.attendableId) : undefined;
+                  const className = student ? classMap.get(student.classId)?.name ?? '-' : null;
+                  const name = teacher?.name ?? student?.name ?? ('#' + rec.attendableId);
+                  return (
+                    <article className="mobile-record-card" key={'mk-' + rec.id}>
+                      <div className="mobile-record-head">
+                        <div style={{ minInlineSize: 0 }}>
+                          <p className="mobile-record-title">{name}</p>
+                          <p className="mobile-record-sub">{isTeacher ? 'Guru' : ('Siswa' + (className ? ' - ' + className : ''))}</p>
+                        </div>
+                        <StatusTag status={rec.status} />
+                      </div>
+                      <dl className="mobile-record-meta">
+                        <div>
+                          <dt>Masuk</dt>
+                          <dd className="num">{rec.checkIn ?? '-'}</dd>
+                        </div>
+                        <div>
+                          <dt>Pulang</dt>
+                          <dd className="num">{rec.checkOut ?? '-'}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  );
+                })
+              )}
+            </div>
           </section>
         </div>
       </div>

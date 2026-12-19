@@ -10,6 +10,10 @@ use Illuminate\Support\Str;
 
 class Teacher extends Model
 {
+    public const MAX_ADDITIONAL_TASKS = 12;
+
+    public const MAX_ADDITIONAL_TASK_LENGTH = 80;
+
     /**
      * @var list<string>
      */
@@ -18,6 +22,7 @@ class Teacher extends Model
         'nuptk',
         'name',
         'position',
+        'additional_tasks',
         'phone',
         'photo_path',
         'qr_token',
@@ -31,6 +36,7 @@ class Teacher extends Model
     {
         return [
             'is_active' => 'boolean',
+            'additional_tasks' => 'array',
         ];
     }
 
@@ -58,6 +64,11 @@ class Teacher extends Model
     public function attendances(): MorphMany
     {
         return $this->morphMany(Attendance::class, 'attendable');
+    }
+
+    public function picketSchedules(): HasMany
+    {
+        return $this->hasMany(TeacherPicketSchedule::class);
     }
 
     /**
@@ -118,5 +129,62 @@ class Teacher extends Model
         $this->save();
 
         return true;
+    }
+
+    /**
+     * Tugas tambahan guru (mis. Waka, Guru Piket) dalam bentuk daftar bersih.
+     *
+     * @return list<string>
+     */
+    public function additionalTaskLabels(): array
+    {
+        return self::normalizeAdditionalTasks($this->additional_tasks ?? []);
+    }
+
+    /**
+     * Normalisasi tugas tambahan: rapikan spasi, buang duplikat (tanpa membedakan huruf besar/kecil),
+     * batasi jumlah dan panjang setiap tugas.
+     *
+     * @return list<string>
+     */
+    public static function normalizeAdditionalTasks(mixed $raw): array
+    {
+        if (is_string($raw)) {
+            $raw = preg_split('/[,\n;]+/u', $raw) ?: [];
+        }
+
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $normalized = [];
+        $seen = [];
+
+        foreach ($raw as $item) {
+            if (! is_string($item) && ! is_numeric($item)) {
+                continue;
+            }
+
+            $label = trim((string) preg_replace('/\s+/u', ' ', (string) $item));
+            if ($label === '') {
+                continue;
+            }
+
+            $label = mb_substr($label, 0, self::MAX_ADDITIONAL_TASK_LENGTH);
+            $key = mb_strtolower($label);
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+            $normalized[] = $label;
+
+            if (count($normalized) >= self::MAX_ADDITIONAL_TASKS) {
+                break;
+            }
+        }
+
+        return $normalized;
     }
 }

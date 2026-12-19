@@ -727,4 +727,138 @@ class RbacAndReportsTest extends TestCase
         $this->post('/import-excel/students', ['file' => $invalid])
             ->assertSessionHasErrors('file');
     }
+
+    public function test_admin_can_manage_teacher_additional_tasks(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->post('/teachers', [
+            'nip' => '199901012026011099',
+            'name' => 'Guru Tugas Tambahan',
+            'position' => 'Guru Matematika',
+            'additional_tasks' => ['Waka Kurikulum', '  Guru   Piket ', 'waka kurikulum', 'Tim Kurikulum'],
+            'phone' => '',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $teacher = Teacher::query()->where('nip', '199901012026011099')->firstOrFail();
+        $this->assertSame(['Waka Kurikulum', 'Guru Piket', 'Tim Kurikulum'], $teacher->additional_tasks);
+        $this->assertSame(['Waka Kurikulum', 'Guru Piket', 'Tim Kurikulum'], $teacher->additionalTaskLabels());
+
+        $this->get('/teachers')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('MasterDataPage')
+                ->where('teachers', function ($teachers) use ($teacher): bool {
+                    $row = collect($teachers)->firstWhere('id', $teacher->id);
+
+                    return is_array($row)
+                        && $row['additionalTasks'] === ['Waka Kurikulum', 'Guru Piket', 'Tim Kurikulum'];
+                })
+            );
+
+        // Edit: ganti daftar tugas tambahan.
+        $this->put("/teachers/{$teacher->id}", [
+            'nip' => '199901012026011099',
+            'name' => 'Guru Tugas Tambahan',
+            'position' => 'Guru Matematika',
+            'additional_tasks' => ['Pembina OSIS', 'Guru Piket'],
+            'phone' => '08123456789',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame(['Pembina OSIS', 'Guru Piket'], $teacher->fresh()->additional_tasks);
+
+        // Permintaan tanpa field additional_tasks tidak menghapus tugas yang tersimpan.
+        $this->put("/teachers/{$teacher->id}", [
+            'nip' => '199901012026011099',
+            'name' => 'Guru Tugas Tambahan',
+            'position' => 'Guru Matematika',
+            'phone' => '',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame(['Pembina OSIS', 'Guru Piket'], $teacher->fresh()->additional_tasks);
+
+        // Daftar kosong dari form menghapus tugas tambahan.
+        $this->put("/teachers/{$teacher->id}", [
+            'nip' => '199901012026011099',
+            'name' => 'Guru Tugas Tambahan',
+            'position' => 'Guru Matematika',
+            'additional_tasks' => [],
+            'phone' => '',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertNull($teacher->fresh()->additional_tasks);
+
+        // Validasi: item non-teks dan jumlah berlebih ditolak.
+        $this->post('/teachers', [
+            'nip' => '199901012026011098',
+            'name' => 'Guru Validasi',
+            'position' => 'Guru Matematika',
+            'additional_tasks' => [['bukan', 'teks']],
+        ])->assertSessionHasErrors('additional_tasks.0');
+
+        $this->post('/teachers', [
+            'nip' => '199901012026011098',
+            'name' => 'Guru Validasi',
+            'position' => 'Guru Matematika',
+            'additional_tasks' => array_map(
+                fn (int $i): string => "Tugas {$i}",
+                range(1, Teacher::MAX_ADDITIONAL_TASKS + 1),
+            ),
+        ])->assertSessionHasErrors('additional_tasks');
+    }
+
+    public function test_teacher_import_template_and_xlsx_support_additional_tasks(): void
+    {
+        $this->actingAs($this->admin);
+
+        $response = $this->get('/import-template/teachers');
+        $response->assertOk();
+
+        $templatePath = tempnam(sys_get_temp_dir(), 'tpl-guru').'.xlsx';
+        file_put_contents($templatePath, $response->streamedContent());
+
+        $reader = new Reader;
+        $reader->open($templatePath);
+        $header = [];
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                $header = $row->toArray();
+                break;
+            }
+            break;
+        }
+        $reader->close();
+        @unlink($templatePath);
+
+        $this->assertSame('Tugas Tambahan', $header[4]);
+
+        $xlsxPath = tempnam(sys_get_temp_dir(), 'imp-guru').'.xlsx';
+        $writer = new Writer;
+        $writer->openToFile($xlsxPath);
+        $writer->addRow(Row::fromValues(['PegID', 'Nama Lengkap', 'Jabatan', 'No HP', 'Tugas Tambahan']));
+        $writer->addRow(Row::fromValues([
+            '199901012026011077',
+            'Guru Dari Excel',
+            'Guru Fikih',
+            '0812000222',
+            'Waka Kesiswaan, Guru Piket',
+        ]));
+        $writer->close();
+
+        $file = new UploadedFile(
+            $xlsxPath,
+            'guru.xlsx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            null,
+            true
+        );
+
+        $this->post('/import-excel/teachers', ['file' => $file])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        @unlink($xlsxPath);
+
+        $teacher = Teacher::query()->where('nip', '199901012026011077')->firstOrFail();
+        $this->assertSame(['Waka Kesiswaan', 'Guru Piket'], $teacher->additional_tasks);
+    }
 }

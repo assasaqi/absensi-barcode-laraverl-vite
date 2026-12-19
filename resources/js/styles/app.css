@@ -1,4 +1,4 @@
-@layer reset, base, theme, components, utilities;
+﻿@layer reset, base, theme, components, utilities;
 
 @layer reset {
   :where(*, *::before, *::after) {
@@ -272,42 +272,6 @@
     color: var(--brand-tint-ink);
     background: var(--brand-tint);
     font-weight: 700;
-  }
-
-  .nav-link[data-active-group='true'] {
-    color: var(--ink-primary);
-    background: var(--bg-hover);
-  }
-
-  .nav-link-chevron {
-    margin-inline-start: auto;
-    flex-shrink: 0;
-    transition: transform 140ms ease;
-  }
-
-  .nav-link[aria-expanded='true'] .nav-link-chevron {
-    transform: rotate(180deg);
-  }
-
-  .nav-submenu-list {
-    list-style: none;
-    margin-block: 0.2rem 0.1rem;
-    margin-inline: 0;
-    padding-block: 0;
-    padding-inline-start: 1.25rem;
-    padding-inline-end: 0;
-    display: grid;
-    gap: 0.2rem;
-  }
-
-  .nav-submenu-list[hidden] {
-    display: none;
-  }
-
-  .nav-sublink {
-    min-block-size: 40px;
-    padding-inline: 0.85rem;
-    font-size: 0.835rem;
   }
 
   @media (forced-colors: active) {
@@ -599,18 +563,6 @@
     gap: 0.65rem;
   }
 
-  .mobile-menu-list .nav-sublink {
-    min-block-size: 40px;
-    padding-inline: 0.7rem;
-    font-size: 0.8125rem;
-    gap: 0.55rem;
-  }
-
-  .mobile-menu-list .nav-submenu-list {
-    margin-block: 0.1rem 0.2rem;
-    padding-inline-start: 0.95rem;
-  }
-
   .mobile-bottom-nav {
     display: none;
   }
@@ -711,12 +663,12 @@
   @media (max-width: 56em) {
     .main-content {
       border-radius: var(--radius-md) var(--radius-md) 0 0;
-      padding: 1.25rem 1rem 2rem;
+      padding: 1.1rem 0.9rem 2rem;
       border-inline: 0;
     }
 
     .main-kiosk {
-      padding: 0.5rem 0.75rem 1.5rem;
+      padding: 0.35rem 0.65rem 1.25rem;
     }
   }
 
@@ -738,7 +690,7 @@
 
   .page-title {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: 0.98rem;
     font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1.25;
@@ -983,6 +935,76 @@
     overflow-wrap: break-word;
   }
 
+  /* Kolom Nama Guru & Jabatan pada Data Master Guru: lebar sama */
+  .table-wrapper > table.teacher-data-table th.col-nama-guru,
+  .table-wrapper > table.teacher-data-table td.col-nama-guru,
+  .table-wrapper > table.teacher-data-table th.col-jabatan,
+  .table-wrapper > table.teacher-data-table td.col-jabatan,
+  .table-wrapper > table.teacher-data-table th.col-tugas-tambahan,
+  .table-wrapper > table.teacher-data-table td.col-tugas-tambahan {
+    inline-size: 11rem;
+    max-inline-size: 11rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .table-wrapper > table.teacher-data-table th.col-tugas-tambahan,
+  .table-wrapper > table.teacher-data-table td.col-tugas-tambahan {
+    inline-size: 11rem;
+    max-inline-size: 11rem;
+  }
+
+  .table-wrapper > table.teacher-data-table td.col-aksi {
+    white-space: nowrap;
+  }
+
+  .table-wrapper > table.teacher-data-table td.col-aksi .row-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+
+  .table-wrapper > table.teacher-data-table .col-tugas-tambahan .col-equal-text {
+    inline-size: 11rem;
+    max-inline-size: 11rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .col-equal-text {
+    display: inline-block;
+    max-inline-size: 100%;
+  }
+
+  .table-wrapper > table.teacher-data-table .col-nama-guru .col-equal-text,
+  .table-wrapper > table.teacher-data-table .col-jabatan .col-equal-text {
+    inline-size: 11rem;
+    max-inline-size: 11rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .teacher-duty-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-block-start: 0.3rem;
+  }
+
+  .teacher-duty-tag {
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: 100%;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-subtle);
+    color: var(--ink-secondary);
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
   .table-wrapper > table.report-table-monthly thead th {
     white-space: normal;
   }
@@ -1191,38 +1213,40 @@
     color: var(--ink-muted);
   }
 
-  .seg-tabs {
-    display: inline-flex;
+  /* Toolbar Aktivitas Hari Ini: pilihan Guru/Siswa + kolom cari dalam satu baris */
+  .activity-toolbar {
+    flex-wrap: nowrap;
     align-items: center;
-    padding: 0.25rem;
-    gap: 0.25rem;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sidebar);
-    border: 1px solid var(--border);
+    gap: 0.5rem;
+    min-inline-size: 0;
   }
 
-  .seg-tab {
-    min-block-size: 36px;
-    padding: 0 0.95rem;
-    border-radius: var(--radius-pill);
-    border: 0;
-    background: transparent;
-    color: var(--ink-secondary);
-    font-size: 0.84rem;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background-color 140ms ease, color 140ms ease;
+  .activity-toolbar .activity-type-select {
+    flex: 0 0 auto;
+    inline-size: 7.5rem;
   }
 
-  .seg-tab:hover {
-    color: var(--ink-primary);
+  .activity-toolbar .filter-search {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+    max-inline-size: 16rem;
   }
 
-  .seg-tab[aria-selected='true'] {
-    background: var(--bg-surface);
-    color: var(--brand);
-    box-shadow: var(--shadow-sm);
+  @media (max-width: 56em) {
+    .activity-toolbar .filter-search {
+      max-inline-size: none;
+    }
+  }
+
+  @media (max-width: 40em) {
+    .activity-toolbar {
+      gap: 0.4rem;
+    }
+
+    .activity-toolbar .activity-type-select {
+      inline-size: 6.5rem;
+      font-size: 0.8rem;
+    }
   }
 
   .grid-2 {
@@ -1311,6 +1335,149 @@
   .stat-meta {
     font-size: 0.78rem;
     color: var(--ink-muted);
+  }
+
+  /* Semua kartu ringkasan dalam satu baris, ukuran lebih ringkas */
+  .stat-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.6rem;
+    overflow-x: auto;
+    padding-block-end: 0.15rem;
+  }
+
+  .stat-strip > .stat-card {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding: 0.7rem 0.75rem;
+    gap: 0.35rem;
+  }
+
+  .stat-strip .stat-top {
+    align-items: flex-start;
+    gap: 0.35rem;
+  }
+
+  .stat-strip .stat-label {
+    font-size: 0.74rem;
+    line-height: 1.2;
+  }
+
+  .stat-strip .stat-icon {
+    inline-size: 1.7rem;
+    block-size: 1.7rem;
+  }
+
+  .stat-strip .stat-icon svg {
+    inline-size: 0.9rem;
+    block-size: 0.9rem;
+  }
+
+  .stat-strip .stat-value {
+    margin-block-start: auto;
+    font-size: 1.35rem;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+  }
+
+  /* Compact KPI cards in one horizontal scrollable row on tablet/mobile */
+  @media (max-width: 60em) {
+    .stat-strip {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 0.45rem;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory;
+      scroll-padding-inline: 0.1rem;
+      -webkit-overflow-scrolling: touch;
+      padding-block-end: 0.4rem;
+      scrollbar-width: thin;
+    }
+
+    .stat-strip > .stat-card {
+      flex: 0 0 6.75rem;
+      min-inline-size: 0;
+      padding: 0.55rem 0.55rem;
+      gap: 0.3rem;
+      border-radius: 0.8rem;
+      scroll-snap-align: start;
+    }
+
+    .stat-strip .stat-top {
+      align-items: flex-start;
+      gap: 0.25rem;
+    }
+
+    .stat-strip .stat-label {
+      font-size: 0.66rem;
+      line-height: 1.18;
+    }
+
+    .stat-strip .stat-icon {
+      inline-size: 1.45rem;
+      block-size: 1.45rem;
+      flex-shrink: 0;
+    }
+
+    .stat-strip .stat-icon svg {
+      inline-size: 0.82rem;
+      block-size: 0.82rem;
+    }
+
+    .stat-strip .stat-value {
+      margin-block-start: auto;
+      font-size: 1.08rem;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+    }
+
+    .stat-strip::-webkit-scrollbar {
+      height: 4px;
+      width: 4px;
+    }
+
+    .stat-strip::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 9999px;
+    }
+
+    .stat-strip::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+      border-radius: 9999px;
+    }
+  }
+
+  @media (max-width: 34em) {
+    .stat-strip {
+      gap: 0.4rem;
+    }
+
+    .stat-strip > .stat-card {
+      flex-basis: 5.85rem;
+      padding: 0.5rem 0.45rem;
+      gap: 0.28rem;
+      border-radius: 0.75rem;
+    }
+
+    .stat-strip .stat-label {
+      font-size: 0.62rem;
+      line-height: 1.15;
+    }
+
+    .stat-strip .stat-icon {
+      inline-size: 1.35rem;
+      block-size: 1.35rem;
+    }
+
+    .stat-strip .stat-icon svg {
+      inline-size: 0.78rem;
+      block-size: 0.78rem;
+    }
+
+    .stat-strip .stat-value {
+      font-size: 1rem;
+    }
   }
 
   @media (max-width: 34em) {
@@ -1436,6 +1603,33 @@
     overflow: auto;
     max-inline-size: 100%;
     max-block-size: min(36rem, 68dvh);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  @media (max-width: 48em) {
+    .table-wrapper > table:not(.report-matrix-table):not(.schedule-grid-table) tbody td:first-child,
+    .table-wrapper > table:not(.report-matrix-table):not(.schedule-grid-table) tbody th:first-child,
+    .table-wrapper > table:not(.report-matrix-table):not(.schedule-grid-table) thead th:first-child {
+      position: sticky;
+      inset-inline-start: 0;
+      background: var(--bg-surface);
+      z-index: 1;
+    }
+
+    .table-wrapper > table:not(.report-matrix-table):not(.schedule-grid-table) thead th:first-child {
+      z-index: 3;
+      background: var(--bg-subtle);
+    }
+
+    .table-wrapper > table:not(.report-matrix-table):not(.schedule-grid-table) tbody tr:hover td:first-child,
+    .table-wrapper > table:not(.report-matrix-table):not(.schedule-grid-table) tbody tr:hover th:first-child {
+      background: var(--bg-subtle);
+    }
+
+    .table-wrapper > table.report-table:not(.report-matrix-table) tbody tr.is-selected td:first-child,
+    .table-wrapper > table.report-table:not(.report-matrix-table) tbody tr.is-selected:hover td:first-child {
+      background: var(--brand-tint);
+    }
   }
 
   .table-wrapper > table {
@@ -1473,6 +1667,15 @@
     border-block-end: 0;
   }
 
+  /* Garis pembatas antar kolom untuk semua tabel data */
+  .table-wrapper > table > thead > tr > th:not(:last-child),
+  .table-wrapper > table > tbody > tr > td:not(:last-child),
+  .table-wrapper > table > tbody > tr > th:not(:last-child),
+  .table-wrapper > table > tfoot > tr > td:not(:last-child),
+  .table-wrapper > table > tfoot > tr > th:not(:last-child) {
+    border-inline-end: 1px solid var(--border);
+  }
+
   .table-wrapper > table tbody tr:hover td,
   .table-wrapper > table tbody tr:hover th {
     background: var(--bg-subtle);
@@ -1480,6 +1683,50 @@
 
   .table-wrapper > table.report-table tbody tr.is-selectable {
     cursor: pointer;
+  }
+
+  /* Sortable table header button */
+  .sort-header-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.1rem 0.15rem;
+    margin: -0.1rem -0.15rem;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .sort-header-btn:hover {
+    color: var(--ink-primary);
+  }
+
+  .sort-header-btn:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
+  }
+
+  .sort-header-btn[data-active='true'] {
+    color: var(--ink-primary);
+  }
+
+  .sort-header-icon {
+    flex-shrink: 0;
+    opacity: 0.45;
+  }
+
+  .sort-header-btn:hover .sort-header-icon {
+    opacity: 0.8;
+  }
+
+  .sort-header-btn[data-active='true'] .sort-header-icon {
+    opacity: 1;
   }
 
   .table-wrapper > table.report-table tbody tr.is-selectable:focus-visible {
@@ -1505,6 +1752,209 @@
     gap: 0.35rem;
     flex-wrap: nowrap;
     white-space: nowrap;
+  }
+
+  /* Mobile-only dropdown untuk aksi baris tabel */
+  .row-actions-mobile {
+    display: none;
+  }
+
+  .row-actions-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+
+  .row-actions-trigger:hover,
+  .row-actions-trigger[aria-expanded='true'] {
+    background: var(--brand-tint);
+    border-color: var(--brand);
+    color: var(--brand);
+  }
+
+  .row-actions-trigger:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
+  }
+
+  .row-actions-trigger svg {
+    inline-size: 1.05rem;
+    block-size: 1.05rem;
+  }
+
+  .row-actions-menu {
+    position: fixed;
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-inline-size: 10.5rem;
+    max-inline-size: 15rem;
+    max-block-size: min(18rem, 60dvh);
+    overflow-y: auto;
+    padding: 0.35rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-md);
+  }
+
+  .row-actions-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    inline-size: 100%;
+    min-block-size: 40px;
+    padding: 0.45rem 0.7rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: start;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .row-actions-menu-item:hover:not(:disabled),
+  .row-actions-menu-item:focus-visible {
+    background: var(--bg-subtle);
+    outline: none;
+  }
+
+  .row-actions-menu-item:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--brand);
+  }
+
+  .row-actions-menu-item:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .row-actions-menu-item.is-danger {
+    color: var(--err-fg);
+  }
+
+  .row-actions-menu-item.is-danger:hover:not(:disabled),
+  .row-actions-menu-item.is-danger:focus-visible {
+    background: var(--err-bg);
+  }
+
+  .row-actions-menu-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  @media print {
+    .row-actions-mobile,
+    .row-actions-menu {
+      display: none !important;
+    }
+  }
+
+  .row-actions-menu-icon svg {
+    inline-size: 15px;
+    block-size: 15px;
+  }
+
+  /* Mobile card-list view for dense tables */
+  .mobile-record-list {
+    display: none;
+  }
+
+  .mobile-record-card {
+    display: grid;
+    gap: 0.65rem;
+    padding: 0.9rem 1rem;
+    border-block-end: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+
+  .mobile-record-card:last-child {
+    border-block-end: 0;
+  }
+
+  .mobile-record-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .mobile-record-title {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .mobile-record-sub {
+    margin: 0.15rem 0 0;
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+  }
+
+  .mobile-record-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem 0.75rem;
+  }
+
+  .mobile-record-meta > div {
+    min-inline-size: 0;
+  }
+
+  .mobile-record-meta dt {
+    margin: 0;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .mobile-record-meta dd {
+    margin: 0.15rem 0 0;
+    font-size: 0.82rem;
+    color: var(--ink-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-record-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .mobile-record-actions > .btn {
+    flex: 1 1 auto;
+  }
+
+  @media (max-width: 48em) {
+    .mobile-card-table .table-wrapper {
+      display: none;
+    }
+
+    .mobile-card-table .mobile-record-list {
+      display: block;
+    }
+
+    .mobile-card-table .panel-table-foot {
+      border-block-start: 1px solid var(--border);
+    }
   }
 
   /* Matrix Cells */
@@ -1582,6 +2032,11 @@
 
   .control-input:hover:not(:focus) {
     border-color: var(--border-strong);
+  }
+
+  search .control-input,
+  input[type='search'].control-input {
+    font-size: 0.82rem;
   }
 
   .control-input[readonly] {
@@ -1736,6 +2191,12 @@
   .picker-trigger[aria-expanded='true'] {
     border-color: var(--brand);
     box-shadow: 0 0 0 2px rgba(47, 93, 24, 0.18);
+  }
+
+  .picker-trigger:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    pointer-events: none;
   }
 
   .picker-placeholder {
@@ -1927,6 +2388,17 @@
     background: var(--brand-tint);
   }
 
+  .calendar-foot-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Time picker */
+  .time-input {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.03em;
+  }
+
   @media (pointer: coarse) {
     .control-input {
       min-block-size: 48px;
@@ -2020,6 +2492,34 @@
     box-shadow: var(--shadow-md);
   }
 
+  @media (max-width: 40em) {
+    dialog.app-dialog {
+      margin: auto 0 0;
+      inline-size: 100dvw;
+      max-inline-size: 100dvw;
+      max-block-size: calc(100dvh - env(safe-area-inset-top, 0px) - 0.5rem);
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+      border-inline: 0;
+      border-block-end: 0;
+    }
+
+    dialog.app-dialog .dialog-header {
+      padding: 1rem 1rem 0.65rem;
+    }
+
+    dialog.app-dialog .dialog-body {
+      padding: 0.6rem 1rem 1rem;
+    }
+
+    dialog.app-dialog .dialog-footer {
+      padding: 0.75rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    dialog.app-dialog .dialog-footer > .btn {
+      flex: 1 1 auto;
+    }
+  }
+
   dialog.app-dialog:modal {
     display: flex;
     flex-direction: column;
@@ -2076,6 +2576,33 @@
     padding: 0;
     margin-block-start: 0;
     border: 0;
+  }
+
+  /* Footer form di dalam dialog: beri pemisah dan tombol sejajar yang rapi */
+  .dialog-body form > .dialog-footer-inline {
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.65rem;
+    margin-block-start: 1.2rem;
+    padding-block-start: 0;
+  }
+
+  .dialog-body form > .dialog-footer-inline > .btn {
+    flex: 0 0 auto;
+    min-inline-size: 6.5rem;
+    padding-inline: 1.15rem;
+  }
+
+  @media (max-width: 40em) {
+    .dialog-body form > .dialog-footer-inline {
+      margin-block-start: 1rem;
+    }
+
+    .dialog-body form > .dialog-footer-inline > .btn {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      padding-inline: 0.85rem;
+    }
   }
 
   .form-stack {
@@ -2155,6 +2682,7 @@
 
   .audit-log-search .control-input {
     padding-inline-start: 2.35rem;
+    font-size: 0.82rem;
   }
 
   .audit-log-action-filter {
@@ -2890,10 +3418,8 @@
 
     .feedback-card,
     .nav-link,
-    .nav-link-chevron,
     .btn,
     .skip-link,
-    .seg-tab,
     select.control-input::picker-icon,
     select.control-input option,
     .calendar-nav-btn,
@@ -3196,6 +3722,16 @@
     opacity: 0.72;
   }
 
+  .schedule-chip-position {
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.62rem;
+    font-weight: 600;
+    opacity: 0.62;
+  }
+
   .schedule-cell-add {
     display: inline-flex;
     align-items: center;
@@ -3222,6 +3758,105 @@
   .schedule-conflict-icon {
     flex-shrink: 0;
     color: var(--err-fg);
+  }
+
+  /* =========================================================
+     Jadwal Piket Guru
+     ========================================================= */
+  .table-wrapper > table.picket-data-table {
+    table-layout: fixed;
+    min-inline-size: 54.75rem;
+  }
+
+  .table-wrapper > table.picket-data-table thead th {
+    vertical-align: middle;
+    white-space: normal;
+    line-height: 1.2;
+  }
+
+  .picket-day-label {
+    font-weight: 600;
+    color: var(--ink-primary);
+    white-space: nowrap;
+  }
+
+  .picket-teacher-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.4rem;
+    min-inline-size: 0;
+  }
+
+  .table-wrapper > table.picket-data-table .col-nama-guru,
+  .table-wrapper > table.picket-data-table .col-kegiatan {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.3;
+  }
+
+  .table-wrapper > table.picket-data-table .col-nama-guru .col-equal-text {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .table-wrapper > table.picket-data-table .picket-time-cell {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Jadwal piket pada portal guru */
+  .picket-teacher-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.55rem;
+    padding: 0.9rem 1.15rem;
+  }
+
+  .picket-teacher-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.55rem 0.35rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-surface);
+    text-align: center;
+  }
+
+  .picket-teacher-day[data-active='true'] {
+    border-color: var(--brand);
+    background: var(--brand-tint);
+    color: var(--brand);
+  }
+
+  .picket-teacher-day-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .picket-teacher-day-status {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  .picket-teacher-day[data-active='true'] .picket-teacher-day-status {
+    color: var(--brand);
+  }
+
+  @media (max-width: 40em) {
+    .picket-teacher-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding: 0.75rem;
+    }
   }
 
   .table-wrapper > table.schedule-list-table tbody tr[data-conflict='true'] td:first-child {
@@ -3511,23 +4146,36 @@
      ========================================================= */
   @media (max-width: 48em) {
     .table-wrapper > table {
-      font-size: 0.76rem;
+      font-size: 0.74rem;
     }
 
     .table-wrapper > table thead th {
-      padding: 0.45rem 0.5rem;
+      padding: 0.5rem 0.45rem;
       font-size: 0.68rem;
-      letter-spacing: 0.01em;
+      letter-spacing: 0.005em;
     }
 
     .table-wrapper > table tbody td,
     .table-wrapper > table tbody th {
-      padding: 0.42rem 0.5rem;
+      padding: 0.48rem 0.45rem;
       white-space: nowrap;
     }
 
+    /* Teks sel non-angka boleh turun baris di mobile agar kolom tidak melebar */
+    .table-wrapper > table:not(.schedule-grid-table):not(.report-matrix-table) tbody td:not(.num):not(.col-num-center):not(.col-num-right),
+    .table-wrapper > table:not(.schedule-grid-table):not(.report-matrix-table) tbody th {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    /* Tabel umum (Pengaturan, Kiosk, dsb.) tetap punya lebar minimum nyaman */
+    .table-wrapper > table:not(.report-table):not(.schedule-grid-table):not(.report-matrix-table) {
+      min-inline-size: 36rem;
+    }
+
     .table-wrapper > table .cell-sub {
-      font-size: 0.66rem;
+      font-size: 0.68rem;
     }
 
     .kiosk-log-card .kiosk-log-name,
@@ -3540,27 +4188,242 @@
     }
 
     .table-wrapper .status-tag {
-      gap: 0.25rem;
-      padding: 0.16rem 0.45rem;
+      gap: 0.2rem;
+      padding: 0.16rem 0.42rem;
       font-size: 0.66rem;
     }
 
-    .table-wrapper > table.report-table .btn-sm {
-      min-block-size: 28px;
-      min-inline-size: 28px;
-      gap: 0.3rem;
-      padding: 0 0.55rem;
-      font-size: 0.72rem;
+    .table-wrapper .row-actions {
+      gap: 0.25rem;
+      flex-wrap: wrap;
     }
 
-    .table-wrapper > table.report-table .btn-sm.btn-icon-only {
-      inline-size: 28px;
+    .row-actions.row-actions-desktop {
+      display: none;
+    }
+
+    .row-actions-mobile {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .row-actions-menu-item {
+      min-block-size: 42px;
+      font-size: 0.82rem;
+    }
+
+    .table-wrapper > table .btn-sm {
+      min-block-size: 32px;
+      min-inline-size: 32px;
+      gap: 0.22rem;
+      padding: 0 0.5rem;
+      font-size: 0.68rem;
+      white-space: nowrap;
+    }
+
+    .table-wrapper > table .btn-sm.btn-icon-only {
+      inline-size: 32px;
       padding: 0;
     }
 
-    .table-wrapper > table.report-table .btn-sm svg {
-      inline-size: 14px;
-      block-size: 14px;
+    .table-wrapper > table .btn-sm svg {
+      inline-size: 13px;
+      block-size: 13px;
+    }
+
+    /* ---------- Mobile: Data Siswa ---------- */
+    .table-wrapper > table.student-data-table {
+      table-layout: fixed;
+      inline-size: 39.5rem;
+      min-inline-size: 39.5rem;
+    }
+
+    .table-wrapper > table.student-data-table thead th:nth-child(1) { inline-size: 2.25rem !important; }
+    .table-wrapper > table.student-data-table thead th:nth-child(2) { inline-size: 8.5rem !important; min-inline-size: 0 !important; }
+    .table-wrapper > table.student-data-table thead th:nth-child(3) { inline-size: 6rem !important; }
+    .table-wrapper > table.student-data-table thead th:nth-child(4) { inline-size: 2.5rem !important; }
+    .table-wrapper > table.student-data-table thead th:nth-child(5) { inline-size: 5rem !important; }
+    .table-wrapper > table.student-data-table thead th:nth-child(6) { inline-size: 7.5rem !important; }
+    .table-wrapper > table.student-data-table thead th:nth-child(7) { inline-size: 4.75rem !important; }
+    .table-wrapper > table.student-data-table thead th:nth-child(8) { inline-size: 3rem !important; }
+
+    .table-wrapper > table.student-data-table tbody td:nth-child(2),
+    .table-wrapper > table.student-data-table tbody td:nth-child(3),
+    .table-wrapper > table.student-data-table tbody td:nth-child(5),
+    .table-wrapper > table.student-data-table tbody td:nth-child(6) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.25;
+    }
+
+    .table-wrapper > table.student-data-table td.col-token {
+      font-size: 0.66rem !important;
+      letter-spacing: -0.01em;
+    }
+
+    .table-wrapper > table.student-data-table tbody td:nth-child(8) .row-actions {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.25rem;
+    }
+
+    /* ---------- Mobile: Data Guru ---------- */
+    .table-wrapper > table.teacher-data-table {
+      table-layout: fixed;
+      inline-size: 47.5rem;
+      min-inline-size: 47.5rem;
+    }
+
+    .table-wrapper > table.teacher-data-table thead th:nth-child(1) { inline-size: 2.25rem !important; }
+    .table-wrapper > table.teacher-data-table thead th.col-nama-guru { inline-size: 8rem !important; max-inline-size: 8rem !important; }
+    .table-wrapper > table.teacher-data-table thead th:nth-child(3) { inline-size: 6.75rem !important; }
+    .table-wrapper > table.teacher-data-table thead th.col-jabatan { inline-size: 8rem !important; max-inline-size: 8rem !important; }
+    .table-wrapper > table.teacher-data-table thead th.col-tugas-tambahan { inline-size: 8rem !important; max-inline-size: 8rem !important; }
+    .table-wrapper > table.teacher-data-table thead th:nth-child(6) { inline-size: 7rem !important; }
+    .table-wrapper > table.teacher-data-table thead th:nth-child(7) { inline-size: 4.5rem !important; }
+    .table-wrapper > table.teacher-data-table thead th.col-aksi { inline-size: 3rem !important; }
+
+    .table-wrapper > table.teacher-data-table tbody td.col-nama-guru,
+    .table-wrapper > table.teacher-data-table tbody td.col-jabatan,
+    .table-wrapper > table.teacher-data-table tbody td.col-tugas-tambahan {
+      inline-size: auto;
+      max-inline-size: none;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.25;
+    }
+
+    .table-wrapper > table.teacher-data-table tbody td:nth-child(3),
+    .table-wrapper > table.teacher-data-table tbody td:nth-child(6) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.25;
+    }
+
+    .table-wrapper > table.teacher-data-table .col-nama-guru .col-equal-text,
+    .table-wrapper > table.teacher-data-table .col-jabatan .col-equal-text,
+    .table-wrapper > table.teacher-data-table .col-tugas-tambahan .col-equal-text {
+      inline-size: 100%;
+      max-inline-size: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .table-wrapper > table.teacher-data-table td.col-token {
+      font-size: 0.66rem !important;
+      letter-spacing: -0.01em;
+    }
+
+    .table-wrapper > table.teacher-data-table td.col-aksi .row-actions {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.25rem;
+    }
+
+    /* ---------- Mobile: Data Kelas ---------- */
+    .table-wrapper > table.class-data-table {
+      table-layout: fixed;
+      inline-size: 31.5rem;
+      min-inline-size: 31.5rem;
+    }
+
+    .table-wrapper > table.class-data-table thead th:nth-child(1) { inline-size: 2.25rem !important; }
+    .table-wrapper > table.class-data-table thead th:nth-child(2) { inline-size: 5.75rem !important; }
+    .table-wrapper > table.class-data-table thead th:nth-child(3) { inline-size: 4.25rem !important; }
+    .table-wrapper > table.class-data-table thead th:nth-child(4) { inline-size: 7.5rem !important; }
+    .table-wrapper > table.class-data-table thead th:nth-child(5) { inline-size: 8.75rem !important; min-inline-size: 0 !important; }
+    .table-wrapper > table.class-data-table thead th:nth-child(6) { inline-size: 3rem !important; }
+
+    .table-wrapper > table.class-data-table tbody td:nth-child(2),
+    .table-wrapper > table.class-data-table tbody td:nth-child(4),
+    .table-wrapper > table.class-data-table tbody td:nth-child(5) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.25;
+    }
+
+    /* ---------- Mobile: Jadwal Piket ---------- */
+    .table-wrapper > table.picket-data-table {
+      table-layout: fixed;
+      inline-size: 38.5rem;
+      min-inline-size: 38.5rem;
+    }
+
+    .table-wrapper > table.picket-data-table thead th:nth-child(1) { inline-size: 2.25rem !important; }
+    .table-wrapper > table.picket-data-table thead th:nth-child(2) { inline-size: 4.25rem !important; }
+    .table-wrapper > table.picket-data-table thead th:nth-child(3) { inline-size: 5rem !important; }
+    .table-wrapper > table.picket-data-table thead th:nth-child(4) { inline-size: 5rem !important; }
+    .table-wrapper > table.picket-data-table thead th:nth-child(5) { inline-size: 9.5rem !important; }
+    .table-wrapper > table.picket-data-table thead th:nth-child(6) { inline-size: 9.5rem !important; }
+    .table-wrapper > table.picket-data-table thead th:nth-child(7) { inline-size: 3rem !important; }
+
+    .table-wrapper > table.picket-data-table tbody td:nth-child(5),
+    .table-wrapper > table.picket-data-table tbody td:nth-child(6) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.25;
+    }
+
+    .table-wrapper > table.picket-data-table .col-nama-guru .col-equal-text,
+    .table-wrapper > table.picket-data-table .col-kegiatan {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    /* ---------- Mobile: Riwayat Harian Guru ---------- */
+    .table-wrapper > table.teacher-history-table {
+      table-layout: fixed;
+      inline-size: 40rem;
+      min-inline-size: 40rem;
+    }
+
+    .table-wrapper > table.teacher-history-table thead th:nth-child(1) { inline-size: 2.25rem !important; }
+    .table-wrapper > table.teacher-history-table thead th:nth-child(2) { inline-size: 6.25rem !important; }
+    .table-wrapper > table.teacher-history-table thead th:nth-child(3) { inline-size: 4.5rem !important; }
+    .table-wrapper > table.teacher-history-table thead th:nth-child(4) { inline-size: 4.5rem !important; }
+    .table-wrapper > table.teacher-history-table thead th:nth-child(5) { inline-size: 5.5rem !important; }
+    .table-wrapper > table.teacher-history-table thead th:nth-child(6) { inline-size: 17rem !important; min-inline-size: 0 !important; }
+
+    .table-wrapper > table.teacher-history-table tbody td:nth-child(6) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.3;
+    }
+
+    /* ---------- Mobile: Audit Log ---------- */
+    .table-wrapper > table.audit-log-table {
+      min-inline-size: 44rem;
+    }
+
+    .audit-log-table .audit-reason {
+      max-inline-size: 12rem;
+      font-size: 0.72rem;
+    }
+
+    .audit-log-table .audit-diff-item {
+      padding: 0.14rem 0.35rem;
+      font-size: 0.68rem;
+    }
+
+    .audit-log-table .audit-actor {
+      align-items: flex-start;
+      gap: 0.35rem;
+      font-size: 0.74rem;
+    }
+
+    .audit-log-table .audit-actor-avatar {
+      inline-size: 1.6rem;
+      block-size: 1.6rem;
+      font-size: 0.6rem;
     }
 
     .table-wrapper > table.report-table-daily,
@@ -3571,6 +4434,41 @@
 
     .table-wrapper > table.report-table-monthly {
       min-inline-size: 50rem;
+    }
+
+    .table-wrapper > table.report-table-daily col.col-nama-guru,
+    .table-wrapper > table.report-table-daily col.col-jabatan,
+    .table-wrapper > table.report-table-monthly col.col-nama-guru,
+    .table-wrapper > table.report-table-monthly col.col-jabatan {
+      inline-size: 9.5rem !important;
+      width: 9.5rem !important;
+    }
+
+    .table-wrapper > table.report-table-daily thead th.col-nama-guru,
+    .table-wrapper > table.report-table-daily tbody td.col-nama-guru,
+    .table-wrapper > table.report-table-daily thead th.col-jabatan,
+    .table-wrapper > table.report-table-daily tbody td.col-jabatan,
+    .table-wrapper > table.report-table-monthly thead th.col-nama-guru,
+    .table-wrapper > table.report-table-monthly tbody td.col-nama-guru,
+    .table-wrapper > table.report-table-monthly thead th.col-jabatan,
+    .table-wrapper > table.report-table-monthly tbody td.col-jabatan {
+      inline-size: 9.5rem;
+      max-inline-size: 9.5rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.25;
+      vertical-align: top;
+    }
+
+    .table-wrapper > table.report-table-daily .col-nama-guru .col-equal-text,
+    .table-wrapper > table.report-table-daily .col-jabatan .col-equal-text,
+    .table-wrapper > table.report-table-monthly .col-nama-guru .col-equal-text,
+    .table-wrapper > table.report-table-monthly .col-jabatan .col-equal-text {
+      inline-size: 9.5rem;
+      max-inline-size: 9.5rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     .table-wrapper > table.report-table-monthly thead th.col-num-center,
@@ -3665,6 +4563,10 @@
       font-size: 0.6rem;
     }
 
+    .schedule-chip-position {
+      font-size: 0.56rem;
+    }
+
     .panel-table-foot {
       padding: 0.55rem 0.75rem;
       font-size: 0.72rem;
@@ -3676,52 +4578,46 @@
      ========================================================= */
   @media (max-width: 56em) {
     .btn {
-      min-block-size: 38px;
-      min-inline-size: 38px;
-      padding: 0 0.85rem;
-      gap: 0.35rem;
-      font-size: 0.8rem;
+      min-block-size: 44px;
+      min-inline-size: 44px;
+      padding: 0 0.9rem;
+      gap: 0.4rem;
+      font-size: 0.82rem;
     }
 
     .btn svg {
-      inline-size: 16px;
-      block-size: 16px;
+      inline-size: 17px;
+      block-size: 17px;
     }
 
     .btn-sm {
-      min-block-size: 33px;
-      min-inline-size: 33px;
-      padding: 0 0.7rem;
-      gap: 0.3rem;
-      font-size: 0.75rem;
+      min-block-size: 40px;
+      min-inline-size: 40px;
+      padding: 0 0.75rem;
+      gap: 0.32rem;
+      font-size: 0.76rem;
     }
 
     .btn-sm svg {
-      inline-size: 14px;
-      block-size: 14px;
+      inline-size: 15px;
+      block-size: 15px;
     }
 
     .btn-icon-only {
-      inline-size: 38px;
-      min-inline-size: 38px;
+      inline-size: 44px;
+      min-inline-size: 44px;
       padding: 0;
     }
 
     .btn-sm.btn-icon-only {
-      inline-size: 33px;
-      min-inline-size: 33px;
+      inline-size: 40px;
+      min-inline-size: 40px;
     }
 
     .tab-btn {
-      min-block-size: 38px;
-      padding: 0.35rem 0.75rem;
-      font-size: 0.8rem;
-    }
-
-    .seg-tab {
-      min-block-size: 32px;
-      padding: 0 0.7rem;
-      font-size: 0.78rem;
+      min-block-size: 44px;
+      padding: 0.45rem 0.85rem;
+      font-size: 0.82rem;
     }
 
     .school-profile-media-actions .btn {
@@ -3734,6 +4630,115 @@
 
     .tablist::-webkit-scrollbar {
       display: none;
+    }
+
+    /* Tombol ikon (template, impor, tambah) tetap kecil dan satu baris di mobile */
+    .panel-table-actions.master-icon-actions {
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+      inline-size: 100%;
+      margin-inline-start: 0;
+    }
+
+    .panel-table-actions.master-icon-actions > .btn,
+    .panel-table-actions.master-icon-actions > a.btn {
+      flex: 0 0 44px;
+      inline-size: 44px;
+      min-inline-size: 44px;
+      padding: 0;
+    }
+
+    .page-header {
+      align-items: flex-start;
+      justify-content: center;
+      gap: 0.75rem;
+      text-align: center;
+    }
+
+    .page-header > div:first-child,
+    .page-header > .schedule-page-title-row {
+      inline-size: 100%;
+      justify-content: center;
+    }
+
+    .page-title {
+      inline-size: 100%;
+      text-align: center;
+    }
+
+    .page-actions {
+      inline-size: 100%;
+      justify-content: flex-start;
+    }
+
+    .page-actions > .btn,
+    .page-actions > a.btn {
+      flex: 1 1 auto;
+    }
+
+    .panel-table-head {
+      padding: 0.9rem 1rem;
+      align-items: stretch;
+    }
+
+    .panel-table-filters {
+      flex: 1 1 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.6rem;
+      align-items: end;
+    }
+
+    .panel-table-filters .field,
+    .panel-table-filters .filter-select-class,
+    .panel-table-filters .filter-input-period,
+    .panel-table-filters .filter-select-year,
+    .panel-table-filters .filter-search {
+      inline-size: 100%;
+      max-inline-size: none;
+      min-inline-size: 0;
+      flex: initial;
+    }
+
+    .panel-table-filters .filter-search {
+      grid-column: 1 / -1;
+    }
+
+    .panel-table-actions {
+      margin-inline-start: 0;
+      inline-size: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+
+    .panel-table-actions > .btn,
+    .panel-table-actions > a.btn,
+    .panel-table-actions > form {
+      inline-size: 100%;
+    }
+
+    .panel-table-actions > form .btn {
+      inline-size: 100%;
+    }
+  }
+
+  @media (max-width: 40em) {
+    .panel-table-filters,
+    .panel-table-actions {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .panel-table-filters .filter-search {
+      grid-column: auto;
+    }
+
+    .page-actions > .btn,
+    .page-actions > a.btn {
+      flex-basis: 100%;
     }
   }
 }
@@ -3852,7 +4857,8 @@
   }
 
   .schedule-chip-mapel,
-  .schedule-chip-teacher {
+  .schedule-chip-teacher,
+  .schedule-chip-position {
     overflow: visible;
     white-space: normal;
     text-overflow: clip;
@@ -3862,6 +4868,23 @@
     min-inline-size: 0;
     table-layout: auto;
     font-size: 0.72rem;
+  }
+
+  .table-wrapper > table.picket-data-table {
+    min-inline-size: 0;
+    table-layout: auto;
+    font-size: 0.72rem;
+  }
+
+  .table-wrapper > table.picket-data-table thead th,
+  .table-wrapper > table.picket-data-table tbody td {
+    position: static !important;
+    padding: 0.35rem 0.4rem !important;
+    white-space: normal;
+  }
+
+  .table-wrapper > table.picket-data-table .picket-day-label {
+    white-space: normal;
   }
 
   .table-wrapper > table.teaching-recap-table col {
@@ -4240,3 +5263,11 @@
     overflow-wrap: anywhere;
   }
 }
+
+
+
+
+
+
+
+

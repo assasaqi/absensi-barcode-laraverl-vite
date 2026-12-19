@@ -14,6 +14,7 @@ import {
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeDialog } from '../components/NativeDialog';
 import { QrCodeImage } from '../components/QrCodeImage';
+import { RowActionMenu } from '../components/RowActionMenu';
 import {
   AcademicYear,
   Classroom,
@@ -85,6 +86,19 @@ const MTS_JABATAN_GROUPS: ReadonlyArray<{ label: string; options: readonly strin
 
 const MTS_JABATAN_SET = new Set(MTS_JABATAN_GROUPS.flatMap((group) => group.options));
 
+const ADDITIONAL_TASK_OPTIONS: readonly string[] = [
+  'Waka Kurikulum',
+  'Waka Kesiswaan',
+  'Waka Sarana Prasarana',
+  'Waka Humas',
+  'Guru Piket',
+  'Pembina OSIS',
+  'Pembina Ekstrakurikuler',
+  'Kepala Perpustakaan',
+  'Kepala Laboratorium',
+  'Bendahara',
+];
+
 export default function MasterDataPage() {
   const { props } = usePage<MasterDataProps>();
   const { auth, schoolSetting, activeAcademicYear, initialTab, academicYears, classes, teachers, students } = props;
@@ -128,6 +142,7 @@ export default function MasterDataPage() {
     nip: '',
     name: '',
     position: 'Guru Mata Pelajaran',
+    additional_tasks: '',
     phone: '',
   });
 
@@ -159,7 +174,11 @@ export default function MasterDataPage() {
   const filteredTeachers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return teachers.filter(
-      (t) => !q || t.name.toLowerCase().includes(q) || t.nip.toLowerCase().includes(q),
+      (t) =>
+        !q ||
+        t.name.toLowerCase().includes(q) ||
+        t.nip.toLowerCase().includes(q) ||
+        (t.additionalTasks ?? []).some((task) => task.toLowerCase().includes(q)),
     );
   }, [teachers, search]);
 
@@ -215,10 +234,12 @@ export default function MasterDataPage() {
 
   const openTeacherCreate = () => {
     setEditingTeacher(null);
+    teacherForm.clearErrors();
     teacherForm.setData({
       nip: '',
       name: '',
       position: 'Guru Mata Pelajaran',
+      additional_tasks: '',
       phone: '',
     });
     setTeacherModalOpen(true);
@@ -226,10 +247,12 @@ export default function MasterDataPage() {
 
   const openTeacherEdit = (t: Teacher) => {
     setEditingTeacher(t);
+    teacherForm.clearErrors();
     teacherForm.setData({
       nip: t.nip,
       name: t.name,
       position: t.position,
+      additional_tasks: (t.additionalTasks ?? [])[0] ?? '',
       phone: t.phone,
     });
     setTeacherModalOpen(true);
@@ -237,6 +260,12 @@ export default function MasterDataPage() {
 
   const submitTeacher = (e: FormEvent) => {
     e.preventDefault();
+
+    teacherForm.transform(({ additional_tasks: selectedTask, ...data }) => ({
+      ...data,
+      additional_tasks: selectedTask ? [selectedTask] : [],
+    }));
+
     if (editingTeacher) {
       teacherForm.put(`/teachers/${editingTeacher.id}`, {
         preserveScroll: true,
@@ -436,7 +465,7 @@ export default function MasterDataPage() {
                 </search>
               </div>
 
-              <div className="page-actions panel-table-actions no-print">
+              <div className="page-actions panel-table-actions master-icon-actions no-print">
                 <a
                   href="/import-template/students"
                   className="btn btn-icon-only"
@@ -479,17 +508,17 @@ export default function MasterDataPage() {
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel data siswa">
-              <table className="report-table">
+              <table className="report-table student-data-table">
                 <thead>
                   <tr>
                     <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
                     <th scope="col" style={{ minInlineSize: '12rem' }}>Nama</th>
                     <th scope="col" style={{ inlineSize: '8.5rem' }}>NISN</th>
+                    <th scope="col" style={{ inlineSize: '8.5rem' }}>NIS</th>
                     <th scope="col" className="col-num-center" style={{ inlineSize: '4.25rem' }}>L/P</th>
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Kelas</th>
-                    <th scope="col" style={{ inlineSize: '9.5rem' }}>Token QR</th>
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
-                    <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
+                    <th scope="col" className="col-num-right" style={{ inlineSize: '15.5rem', whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -505,54 +534,55 @@ export default function MasterDataPage() {
                         <td className="num">{(pageIndex - 1) * PAGE_SIZE + idx + 1}</td>
                         <td style={{ fontWeight: 600 }}>{s.name}</td>
                         <td className="num">{s.nisn || '-'}</td>
+                        <td className="num">{s.nis || '-'}</td>
                         <td className="col-num-center">{s.gender}</td>
                         <td>{classMap.get(s.classId)?.name ?? '-'}</td>
-                        <td className="mono" style={{ fontSize: '0.78rem' }}>{s.qrToken}</td>
                         <td>
                           <span className="status-tag" data-tone={s.isActive ? 'ok' : 'err'}>
                             {s.isActive ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
                         <td className="col-num-right" style={{ whiteSpace: 'nowrap' }}>
-                          <div className="row-actions">
-                            <button type="button" className="btn btn-sm" onClick={() => openStudentEdit(s)}>
-                              <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              className={s.isActive ? 'btn btn-sm btn-danger' : 'btn btn-sm'}
-                              onClick={() =>
-                                setConfirmState({
-                                  title: s.isActive ? 'Nonaktifkan Siswa' : 'Aktifkan Siswa',
-                                  message: s.isActive
-                                    ? `Nonaktifkan ${s.name}? Siswa tidak dapat memindai QR dan akan dilewati pada Generate Alpa harian.`
-                                    : `Aktifkan kembali ${s.name} agar dapat melakukan presensi QR?`,
-                                  confirmLabel: s.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                  danger: s.isActive,
-                                  onConfirm: () => router.post(`/students/${s.id}/toggle-active`, {}, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <span>{s.isActive ? 'Nonaktifkan' : 'Aktifkan'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-danger"
-                              onClick={() =>
-                                setConfirmState({
-                                  title: 'Hapus Siswa',
-                                  message: `Hapus data siswa ${s.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
-                                  confirmLabel: 'Hapus',
-                                  danger: true,
-                                  onConfirm: () => router.delete(`/students/${s.id}`, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <Trash size={14} aria-hidden="true" />
-                              <span>Hapus</span>
-                            </button>
-                          </div>
+                          <RowActionMenu
+                            ariaLabel={`Aksi untuk ${s.name}`}
+                            actions={[
+                              {
+                                key: 'edit',
+                                label: 'Edit',
+                                icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
+                                onClick: () => openStudentEdit(s),
+                              },
+                              {
+                                key: 'toggle',
+                                label: s.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                tone: s.isActive ? 'danger' : 'default',
+                                onClick: () =>
+                                  setConfirmState({
+                                    title: s.isActive ? 'Nonaktifkan Siswa' : 'Aktifkan Siswa',
+                                    message: s.isActive
+                                      ? `Nonaktifkan ${s.name}? Siswa tidak dapat memindai QR dan akan dilewati pada Generate Alpa harian.`
+                                      : `Aktifkan kembali ${s.name} agar dapat melakukan presensi QR?`,
+                                    confirmLabel: s.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                    danger: s.isActive,
+                                    onConfirm: () => router.post(`/students/${s.id}/toggle-active`, {}, { preserveScroll: true }),
+                                  }),
+                              },
+                              {
+                                key: 'delete',
+                                label: 'Hapus',
+                                tone: 'danger',
+                                icon: <Trash size={14} aria-hidden="true" />,
+                                onClick: () =>
+                                  setConfirmState({
+                                    title: 'Hapus Siswa',
+                                    message: `Hapus data siswa ${s.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
+                                    confirmLabel: 'Hapus',
+                                    danger: true,
+                                    onConfirm: () => router.delete(`/students/${s.id}`, { preserveScroll: true }),
+                                  }),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     ))
@@ -560,6 +590,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
+
 
             <div className="panel-table-foot">
               <span className="num">
@@ -604,14 +635,14 @@ export default function MasterDataPage() {
                     id="master-search"
                     type="search"
                     className="control-input"
-                    placeholder="Cari nama atau PegID..."
+                    placeholder="Cari nama, PegID, atau tugas..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </search>
               </div>
 
-              <div className="page-actions panel-table-actions no-print">
+              <div className="page-actions panel-table-actions master-icon-actions no-print">
                 <a
                   href="/import-template/teachers"
                   className="btn btn-icon-only"
@@ -654,16 +685,16 @@ export default function MasterDataPage() {
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel data guru">
-              <table className="report-table">
+              <table className="report-table teacher-data-table">
                 <thead>
                   <tr>
                     <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col" style={{ minInlineSize: '12rem' }}>Nama</th>
-                    <th scope="col" style={{ inlineSize: '8.5rem' }}>PegID</th>
-                    <th scope="col" style={{ minInlineSize: '9rem' }}>Jabatan</th>
-                    <th scope="col" style={{ inlineSize: '9.5rem' }}>Token QR</th>
+                    <th scope="col" className="col-nama-guru" style={{ inlineSize: '11rem' }}>Nama</th>
+                    <th scope="col" style={{ inlineSize: '11rem' }}>PegID</th>
+                    <th scope="col" className="col-jabatan" style={{ inlineSize: '11rem' }}>Jabatan</th>
+                    <th scope="col" className="col-tugas-tambahan" style={{ inlineSize: '11rem' }}>Tugas Tambahan</th>
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
-                    <th scope="col" className="col-num-right" style={{ whiteSpace: 'nowrap' }}>Aksi</th>
+                    <th scope="col" className="col-num-right col-aksi" style={{ inlineSize: '7.75rem', whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -677,55 +708,66 @@ export default function MasterDataPage() {
                     pagedTeachers.map((t, idx) => (
                       <tr key={t.id}>
                         <td className="num">{(pageIndex - 1) * PAGE_SIZE + idx + 1}</td>
-                        <td style={{ fontWeight: 600 }}>{t.name}</td>
+                        <td className="col-nama-guru" style={{ fontWeight: 600 }}>
+                          <span className="col-equal-text">{t.name}</span>
+                        </td>
                         <td className="num">{t.nip || '-'}</td>
-                        <td>{t.position}</td>
-                        <td className="mono" style={{ fontSize: '0.78rem' }}>{t.qrToken}</td>
+                        <td className="col-jabatan">
+                          <span className="col-equal-text">{t.position}</span>
+                        </td>
+                        <td className="col-tugas-tambahan">
+                          <span className="col-equal-text">
+                            {(t.additionalTasks ?? []).length > 0
+                              ? t.additionalTasks.join(', ')
+                              : '-'}
+                          </span>
+                        </td>
                         <td>
                           <span className="status-tag" data-tone={t.isActive ? 'ok' : 'err'}>
                             {t.isActive ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
-                        <td className="col-num-right" style={{ whiteSpace: 'nowrap' }}>
-                          <div className="row-actions">
-                            <button type="button" className="btn btn-sm" onClick={() => openTeacherEdit(t)}>
-                              <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              className={t.isActive ? 'btn btn-sm btn-danger' : 'btn btn-sm'}
-                              onClick={() =>
-                                setConfirmState({
-                                  title: t.isActive ? 'Nonaktifkan Guru' : 'Aktifkan Guru',
-                                  message: t.isActive
-                                    ? `Nonaktifkan ${t.name}? Kartu QR tidak dapat dipindai sampai diaktifkan kembali.`
-                                    : `Aktifkan kembali ${t.name} agar dapat melakukan presensi QR?`,
-                                  confirmLabel: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                  danger: t.isActive,
-                                  onConfirm: () => router.post(`/teachers/${t.id}/toggle-active`, {}, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <span>{t.isActive ? 'Nonaktifkan' : 'Aktifkan'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-danger"
-                              onClick={() =>
-                                setConfirmState({
-                                  title: 'Hapus Guru',
-                                  message: `Hapus data guru ${t.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
-                                  confirmLabel: 'Hapus',
-                                  danger: true,
-                                  onConfirm: () => router.delete(`/teachers/${t.id}`, { preserveScroll: true }),
-                                })
-                              }
-                            >
-                              <Trash size={14} aria-hidden="true" />
-                              <span>Hapus</span>
-                            </button>
-                          </div>
+                        <td className="col-num-right col-aksi">
+                          <RowActionMenu
+                            ariaLabel={`Aksi untuk ${t.name}`}
+                            actions={[
+                              {
+                                key: 'edit',
+                                label: 'Edit',
+                                icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
+                                onClick: () => openTeacherEdit(t),
+                              },
+                              {
+                                key: 'delete',
+                                label: 'Hapus',
+                                tone: 'danger',
+                                icon: <Trash size={14} aria-hidden="true" />,
+                                onClick: () =>
+                                  setConfirmState({
+                                    title: 'Hapus Guru',
+                                    message: `Hapus data guru ${t.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
+                                    confirmLabel: 'Hapus',
+                                    danger: true,
+                                    onConfirm: () => router.delete(`/teachers/${t.id}`, { preserveScroll: true }),
+                                  }),
+                              },
+                              {
+                                key: 'toggle',
+                                label: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                tone: t.isActive ? 'danger' : 'default',
+                                onClick: () =>
+                                  setConfirmState({
+                                    title: t.isActive ? 'Nonaktifkan Guru' : 'Aktifkan Guru',
+                                    message: t.isActive
+                                      ? `Nonaktifkan ${t.name}? Kartu QR tidak dapat dipindai sampai diaktifkan kembali.`
+                                      : `Aktifkan kembali ${t.name} agar dapat melakukan presensi QR?`,
+                                    confirmLabel: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                    danger: t.isActive,
+                                    onConfirm: () => router.post(`/teachers/${t.id}/toggle-active`, {}, { preserveScroll: true }),
+                                  }),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     ))
@@ -733,6 +775,7 @@ export default function MasterDataPage() {
                 </tbody>
               </table>
             </div>
+
 
             <div className="panel-table-foot">
               <span className="num">
@@ -799,7 +842,7 @@ export default function MasterDataPage() {
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel daftar kelas">
-              <table className="report-table">
+              <table className="report-table class-data-table">
                 <thead>
                   <tr>
                     <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
@@ -849,28 +892,31 @@ export default function MasterDataPage() {
                             <td>{y ? `${y.name} (${y.semester})` : '-'}</td>
                             <td>{homeroom?.name ?? 'Belum ditentukan'}</td>
                             <td className="col-num-right" style={{ whiteSpace: 'nowrap' }}>
-                              <div className="row-actions">
-                                <button type="button" className="btn btn-sm" onClick={() => openClassEdit(c)}>
-                                  <PencilSimple size={14} className="icon-amber" aria-hidden="true" />
-                                  <span>Edit</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-danger"
-                                  onClick={() =>
-                                    setConfirmState({
-                                      title: 'Hapus Rombongan Belajar',
-                                      message: `Yakin ingin menghapus kelas ${c.name}? Kelas yang masih memiliki siswa terdaftar tidak akan dihapus.`,
-                                      confirmLabel: 'Hapus Kelas',
-                                      danger: true,
-                                      onConfirm: () => router.delete(`/classes/${c.id}`, { preserveScroll: true }),
-                                    })
-                                  }
-                                >
-                                  <Trash size={14} aria-hidden="true" />
-                                  <span>Hapus</span>
-                                </button>
-                              </div>
+                              <RowActionMenu
+                                ariaLabel={`Aksi untuk kelas ${c.name}`}
+                                actions={[
+                                  {
+                                    key: 'edit',
+                                    label: 'Edit',
+                                    icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
+                                    onClick: () => openClassEdit(c),
+                                  },
+                                  {
+                                    key: 'delete',
+                                    label: 'Hapus',
+                                    tone: 'danger',
+                                    icon: <Trash size={14} aria-hidden="true" />,
+                                    onClick: () =>
+                                      setConfirmState({
+                                        title: 'Hapus Rombongan Belajar',
+                                        message: `Yakin ingin menghapus kelas ${c.name}? Kelas yang masih memiliki siswa terdaftar tidak akan dihapus.`,
+                                        confirmLabel: 'Hapus Kelas',
+                                        danger: true,
+                                        onConfirm: () => router.delete(`/classes/${c.id}`, { preserveScroll: true }),
+                                      }),
+                                  },
+                                ]}
+                              />
                             </td>
                           </tr>
                         );
@@ -1128,29 +1174,28 @@ export default function MasterDataPage() {
                 onChange={(e) => teacherForm.setData('name', e.target.value)}
                 required
               />
+              {teacherForm.errors.name && <span className="error-msg">{teacherForm.errors.name}</span>}
             </div>
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="tr-nip">PegID</label>
-                <input
-                  id="tr-nip"
-                  type="text"
-                  className="control-input mono"
-                  value={teacherForm.data.nip}
-                  onChange={(e) => teacherForm.setData('nip', e.target.value)}
-                />
-                {teacherForm.errors.nip && <span className="error-msg">{teacherForm.errors.nip}</span>}
-              </div>
-              <div className="field">
-                <label htmlFor="tr-phone">No HP</label>
-                <input
-                  id="tr-phone"
-                  type="text"
-                  className="control-input mono"
-                  value={teacherForm.data.phone}
-                  onChange={(e) => teacherForm.setData('phone', e.target.value)}
-                />
-              </div>
+            <div className="field">
+              <label htmlFor="tr-nip">PegID</label>
+              <input
+                id="tr-nip"
+                type="text"
+                className="control-input mono"
+                value={teacherForm.data.nip}
+                onChange={(e) => teacherForm.setData('nip', e.target.value)}
+              />
+              {teacherForm.errors.nip && <span className="error-msg">{teacherForm.errors.nip}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="tr-phone">No HP</label>
+              <input
+                id="tr-phone"
+                type="text"
+                className="control-input mono"
+                value={teacherForm.data.phone}
+                onChange={(e) => teacherForm.setData('phone', e.target.value)}
+              />
             </div>
             <div className="field">
               <label htmlFor="tr-pos">Jabatan</label>
@@ -1175,6 +1220,29 @@ export default function MasterDataPage() {
                 ))}
               </select>
               {teacherForm.errors.position && <span className="error-msg">{teacherForm.errors.position}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="tr-tasks">Tugas Tambahan</label>
+              <select
+                id="tr-tasks"
+                className="control-input"
+                value={teacherForm.data.additional_tasks}
+                onChange={(e) => teacherForm.setData('additional_tasks', e.target.value)}
+              >
+                <option value="">Tidak ada tugas tambahan</option>
+                {teacherForm.data.additional_tasks &&
+                  !ADDITIONAL_TASK_OPTIONS.includes(teacherForm.data.additional_tasks) && (
+                    <option value={teacherForm.data.additional_tasks}>{teacherForm.data.additional_tasks}</option>
+                  )}
+                {ADDITIONAL_TASK_OPTIONS.map((task) => (
+                  <option key={task} value={task}>
+                    {task}
+                  </option>
+                ))}
+              </select>
+              {teacherForm.errors.additional_tasks && (
+                <span className="error-msg">{teacherForm.errors.additional_tasks}</span>
+              )}
             </div>
           </div>
           <div className="dialog-footer dialog-footer-inline">

@@ -45,7 +45,7 @@ class TeachingScheduleController extends Controller
     public function index(Request $request): Response
     {
         $schedules = TeachingSchedule::query()
-            ->with(['teacher:id,name,nip,nuptk,is_active'])
+            ->with(['teacher:id,name,nip,nuptk,position,is_active'])
             ->orderBy('day_of_week')
             ->orderBy('id')
             ->get();
@@ -53,7 +53,7 @@ class TeachingScheduleController extends Controller
         $teachers = Teacher::query()
             ->orderByDesc('is_active')
             ->orderBy('name')
-            ->get(['id', 'name', 'nip', 'nuptk', 'is_active']);
+            ->get(['id', 'name', 'nip', 'nuptk', 'position', 'is_active']);
 
         $activeYearId = AcademicYear::current()?->id;
         $classes = SchoolClass::query()
@@ -72,6 +72,7 @@ class TeachingScheduleController extends Controller
                     'id' => $teacher->id,
                     'name' => $teacher->name,
                     'nip' => $teacher->nip,
+                    'position' => $teacher->positionLabel(),
                     'isActive' => (bool) $teacher->is_active,
                 ])
                 ->values(),
@@ -371,6 +372,7 @@ class TeachingScheduleController extends Controller
             'teacherId' => $row->teacher_id,
             'teacherName' => $teacher?->name ?? '-',
             'teacherNip' => $teacher?->nip,
+            'teacherPosition' => $teacher?->positionLabel(),
             'teacherActive' => $teacher ? (bool) $teacher->is_active : null,
             'dayOfWeek' => $row->day_of_week,
             'mapel' => $row->mapel,

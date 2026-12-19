@@ -10,6 +10,11 @@ import { NativeDialog } from '../components/NativeDialog';
 import { PrintReportFooter, PrintReportHeader } from '../components/PrintReportHeader';
 import { getTodayIso } from '../services/date';
 import { teacherToneStyle } from '../services/scheduleColor';
+import {
+  MAPEL_GROUPS,
+  MAPEL_SET,
+  resolveMapelFromTeacherPosition,
+} from '../services/teacherMapel';
 import { SharedPageProps } from '../types/attendance';
 
 interface ScheduleRow {
@@ -17,6 +22,7 @@ interface ScheduleRow {
   teacherId: number;
   teacherName: string;
   teacherNip: string | null;
+  teacherPosition: string | null;
   teacherActive: boolean | null;
   dayOfWeek: number;
   mapel: string;
@@ -29,6 +35,7 @@ interface TeacherOption {
   id: number;
   name: string;
   nip: string | null;
+  position: string;
   isActive: boolean;
 }
 
@@ -83,37 +90,6 @@ const SLOT_RANGES = [
   '11.30–12.15',
   '12.15–13.00',
 ];
-
-const MAPEL_GROUPS: ReadonlyArray<{ label: string; options: readonly string[] }> = [
-  {
-    label: 'Mapel PAI & Bahasa Arab',
-    options: [
-      "Al-Qur'an Hadis",
-      'Akidah Akhlak',
-      'Fikih',
-      'Sejarah Kebudayaan Islam (SKI)',
-      'Bahasa Arab',
-    ],
-  },
-  {
-    label: 'Mapel Umum & Pilihan',
-    options: [
-      'Pendidikan Pancasila',
-      'Bahasa Indonesia',
-      'Matematika',
-      'Ilmu Pengetahuan Alam (IPA)',
-      'Ilmu Pengetahuan Sosial (IPS)',
-      'Bahasa Inggris',
-      'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
-      'Informatika',
-      'Seni Budaya',
-      'Prakarya',
-      'Muatan Lokal',
-    ],
-  },
-];
-
-const MAPEL_SET = new Set(MAPEL_GROUPS.flatMap((group) => group.options));
 
 const JAM_KE_OPTIONS = Array.from({ length: SLOT_COUNT }, (_, idx) => `Jam ke-${idx + 1}`);
 const JAM_KE_SET = new Set(JAM_KE_OPTIONS);
@@ -174,9 +150,21 @@ export default function TeachingSchedulePage() {
   const jamKeError = form.errors.jam_ke ?? errorsRecord['jam_ke.0'];
   const serverConflict = errorsRecord.bentrok ?? '';
 
+  const findTeacher = (teacherId: string) =>
+    teachers.find((teacher) => String(teacher.id) === teacherId);
+
   const updateField = <K extends keyof ScheduleFormData>(key: K, value: ScheduleFormData[K]) => {
     form.clearErrors();
     form.setData({ ...form.data, [key]: value } as ScheduleFormData);
+  };
+
+  const handleTeacherChange = (teacherId: string) => {
+    form.clearErrors();
+    form.setData({
+      ...form.data,
+      teacher_id: teacherId,
+      mapel: resolveMapelFromTeacherPosition(findTeacher(teacherId)?.position),
+    });
   };
 
   const toggleJamKe = (value: string) => {
@@ -200,6 +188,7 @@ export default function TeachingSchedulePage() {
       const haystack = [
         row.teacherName,
         row.teacherNip ?? '',
+        row.teacherPosition ?? '',
         row.mapel,
         row.kelas,
         row.jamKe,
@@ -315,7 +304,7 @@ export default function TeachingSchedulePage() {
     form.setData({
       teacher_id: defaultTeacherId,
       day_of_week: String(day),
-      mapel: '',
+      mapel: resolveMapelFromTeacherPosition(findTeacher(defaultTeacherId)?.position),
       kelas: activeClass,
       jam_ke: slot ? [`Jam ke-${slot}`] : [],
       keterangan: '',
@@ -492,7 +481,7 @@ export default function TeachingSchedulePage() {
                                       className="schedule-chip"
                                       style={teacherToneStyle(item.teacherId)}
                                       data-conflict={isConflict ? 'true' : undefined}
-                                      title={`${item.teacherName} · ${item.kelas || '-'} · ${item.mapel} · ${item.jamKe}${item.keterangan ? ` · ${item.keterangan}` : ''}`}
+                                      title={`${item.teacherName}${item.teacherPosition ? ` (${item.teacherPosition})` : ''} · ${item.kelas || '-'} · ${item.mapel} · ${item.jamKe}${item.keterangan ? ` · ${item.keterangan}` : ''}`}
                                       onClick={() => openEdit(item)}
                                     >
                                       <span className="schedule-chip-class">
@@ -503,6 +492,9 @@ export default function TeachingSchedulePage() {
                                       </span>
                                       <span className="schedule-chip-mapel">{item.mapel}</span>
                                       <span className="schedule-chip-teacher">{item.teacherName}</span>
+                                      {item.teacherPosition && (
+                                        <span className="schedule-chip-position">{item.teacherPosition}</span>
+                                      )}
                                     </button>
                                   );
                                 })}
@@ -555,7 +547,7 @@ export default function TeachingSchedulePage() {
                 id="sch-teacher"
                 className="control-input"
                 value={form.data.teacher_id}
-                onChange={(e) => updateField('teacher_id', e.target.value)}
+                onChange={(e) => handleTeacherChange(e.target.value)}
                 required
               >
                 <option value="" disabled>

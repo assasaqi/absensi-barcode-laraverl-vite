@@ -7,6 +7,7 @@ use App\Http\Controllers\GuruPortalController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\KioskController;
 use App\Http\Controllers\MasterDataController;
+use App\Http\Controllers\PicketScheduleController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\TeachingScheduleController;
 use Illuminate\Support\Facades\Route;
@@ -113,6 +114,11 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/teaching-schedules', [TeachingScheduleController::class, 'store'])->name('teaching-schedules.store');
         Route::put('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'update'])->name('teaching-schedules.update');
         Route::delete('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'destroy'])->name('teaching-schedules.destroy');
+
+        Route::get('/picket-schedules', [PicketScheduleController::class, 'index'])->name('picket-schedules.index');
+        Route::post('/picket-schedules', [PicketScheduleController::class, 'store'])->name('picket-schedules.store');
+        Route::put('/picket-schedules/{picketSchedule}', [PicketScheduleController::class, 'update'])->name('picket-schedules.update');
+        Route::delete('/picket-schedules/{picketSchedule}', [PicketScheduleController::class, 'destroy'])->name('picket-schedules.destroy');
     });
 
     // System Settings & User Management (Super Admin only)

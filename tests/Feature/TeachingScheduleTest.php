@@ -63,6 +63,48 @@ class TeachingScheduleTest extends TestCase
         $this->assertSame(0, TeachingSchedule::query()->count());
     }
 
+    public function test_teaching_schedule_page_integrates_teacher_positions_from_master_data(): void
+    {
+        $teacher = Teacher::query()->where('is_active', true)->orderBy('id')->firstOrFail();
+        $teacher->update(['position' => 'Wakil Kepala Madrasah']);
+
+        TeachingSchedule::create([
+            'teacher_id' => $teacher->id,
+            'day_of_week' => 1,
+            'mapel' => 'Matematika',
+            'kelas' => 'VII-A',
+            'jam_ke' => 'Jam ke-1',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get('/teaching-schedules')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('TeachingSchedulePage')
+                ->where('schedules.0.teacherPosition', 'Wakil Kepala Madrasah')
+                ->where('teachers', function ($teachers) use ($teacher): bool {
+                    $row = collect($teachers)->firstWhere('id', $teacher->id);
+
+                    return is_array($row) && $row['position'] === 'Wakil Kepala Madrasah';
+                })
+            );
+
+        // Perubahan jabatan di Data Guru langsung tercermin di jadwal mengajar.
+        $teacher->update(['position' => 'Kepala Madrasah']);
+
+        $this->actingAs($this->admin)
+            ->get('/teaching-schedules')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('schedules.0.teacherPosition', 'Kepala Madrasah')
+                ->where('teachers', function ($teachers) use ($teacher): bool {
+                    $row = collect($teachers)->firstWhere('id', $teacher->id);
+
+                    return is_array($row) && $row['position'] === 'Kepala Madrasah';
+                })
+            );
+    }
+
     public function test_piket_can_create_update_and_delete_teaching_schedule(): void
     {
         $piket = User::query()->where('role', 'piket')->firstOrFail();
@@ -155,6 +197,7 @@ class TeachingScheduleTest extends TestCase
                 ->where('recap.0.teacherId', $first->id)
                 ->where('recap.0.teacherName', $first->name)
                 ->where('recap.0.teacherNip', $first->nip)
+                ->where('recap.0.teacherPosition', $first->positionLabel())
                 ->where('recap.0.teacherActive', true)
                 ->where('recap.0.totalHours', 7)
                 ->where('recap.0.classCount', 2)

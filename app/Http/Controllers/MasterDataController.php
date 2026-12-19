@@ -408,20 +408,24 @@ class MasterDataController extends Controller
             'nuptk' => ['nullable', 'string', 'max:40'],
             'name' => ['required', 'string', 'max:150'],
             'position' => ['required', 'string', 'max:100'],
+            'additional_tasks' => ['nullable', 'array', 'max:'.Teacher::MAX_ADDITIONAL_TASKS],
+            'additional_tasks.*' => ['string', 'max:'.Teacher::MAX_ADDITIONAL_TASK_LENGTH],
             'phone' => ['nullable', 'string', 'max:30'],
             'is_active' => ['sometimes', 'boolean'],
-        ]);
+        ], $this->additionalTaskValidationMessages());
 
         $isActive = (bool) ($validated['is_active'] ?? true);
         $position = $isActive
             ? (Teacher::stripInactiveSuffix($validated['position']) ?? 'Guru')
             : $validated['position'];
+        $additionalTasks = Teacher::normalizeAdditionalTasks($validated['additional_tasks'] ?? []);
 
         Teacher::create([
             'nip' => ($validated['nip'] ?? null) ?: null,
             'nuptk' => ($validated['nuptk'] ?? null) ?: null,
             'name' => $validated['name'],
             'position' => $position,
+            'additional_tasks' => $additionalTasks === [] ? null : $additionalTasks,
             'phone' => ($validated['phone'] ?? null) ?: null,
             'is_active' => $isActive,
         ]);
@@ -436,22 +440,28 @@ class MasterDataController extends Controller
             'nuptk' => ['nullable', 'string', 'max:40'],
             'name' => ['required', 'string', 'max:150'],
             'position' => ['required', 'string', 'max:100'],
+            'additional_tasks' => ['nullable', 'array', 'max:'.Teacher::MAX_ADDITIONAL_TASKS],
+            'additional_tasks.*' => ['string', 'max:'.Teacher::MAX_ADDITIONAL_TASK_LENGTH],
             'phone' => ['nullable', 'string', 'max:30'],
             'is_active' => ['sometimes', 'boolean'],
-        ]);
+        ], $this->additionalTaskValidationMessages());
 
         $previousActive = (bool) $teacher->is_active;
         $newActive = (bool) ($validated['is_active'] ?? $teacher->is_active);
         $position = $newActive
             ? (Teacher::stripInactiveSuffix($validated['position']) ?? 'Guru')
             : $validated['position'];
+        $additionalTasks = array_key_exists('additional_tasks', $validated)
+            ? Teacher::normalizeAdditionalTasks($validated['additional_tasks'] ?? [])
+            : Teacher::normalizeAdditionalTasks($teacher->additional_tasks ?? []);
 
-        DB::transaction(function () use ($teacher, $validated, $newActive, $previousActive, $position): void {
+        DB::transaction(function () use ($teacher, $validated, $newActive, $previousActive, $position, $additionalTasks): void {
             $teacher->update([
                 'nip' => ($validated['nip'] ?? null) ?: null,
                 'nuptk' => array_key_exists('nuptk', $validated) ? ($validated['nuptk'] ?: null) : $teacher->nuptk,
                 'name' => $validated['name'],
                 'position' => $position,
+                'additional_tasks' => $additionalTasks === [] ? null : $additionalTasks,
                 'phone' => ($validated['phone'] ?? null) ?: null,
                 'is_active' => $newActive,
             ]);
@@ -462,6 +472,19 @@ class MasterDataController extends Controller
         });
 
         return back()->with('success', "Data {$teacher->name} berhasil diperbarui.");
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function additionalTaskValidationMessages(): array
+    {
+        return [
+            'additional_tasks.array' => 'Format tugas tambahan tidak valid.',
+            'additional_tasks.max' => 'Tugas tambahan maksimal '.Teacher::MAX_ADDITIONAL_TASKS.' item.',
+            'additional_tasks.*.string' => 'Setiap tugas tambahan harus berupa teks.',
+            'additional_tasks.*.max' => 'Setiap tugas tambahan maksimal '.Teacher::MAX_ADDITIONAL_TASK_LENGTH.' karakter.',
+        ];
     }
 
     public function toggleTeacherActive(Teacher $teacher): RedirectResponse
@@ -647,15 +670,16 @@ class MasterDataController extends Controller
     {
         $isTeacher = $type === 'teachers';
         $headers = $isTeacher
-            ? ['PegID', 'Nama Lengkap', 'Jabatan', 'No HP']
+            ? ['PegID', 'Nama Lengkap', 'Jabatan', 'No HP', 'Tugas Tambahan']
             : ['NISN', 'Nama Lengkap', 'Gender (L/P)', 'Nama Kelas', 'No HP Orang Tua'];
         $sample = $isTeacher
-            ? ['199103032022011001', 'Contoh Guru S.Pd.', 'Guru Bahasa Arab', '081234567890']
+            ? ['199103032022011001', 'Contoh Guru S.Pd.', 'Guru Bahasa Arab', '081234567890', 'Waka Kurikulum, Guru Piket']
             : ['0123456999', 'Contoh Siswa', 'L', 'VII-A', '081398765432'];
         $notes = $isTeacher
             ? [
                 'Isi data mulai baris ke-2 pada sheet Data.',
                 'Kolom Jabatan diisi jabatan guru, mis. Guru Matematika.',
+                'Kolom Tugas Tambahan opsional, pisahkan dengan koma bila lebih dari satu, mis. Waka Kurikulum, Guru Piket.',
                 'Baris dengan PegID yang sudah terdaftar akan dilewati.',
             ]
             : [
@@ -794,10 +818,12 @@ class MasterDataController extends Controller
                         continue;
                     }
                     $position = Teacher::stripInactiveSuffix(trim((string) ($cells[2] ?? 'Guru'))) ?? 'Guru';
+                    $additionalTasks = Teacher::normalizeAdditionalTasks((string) ($cells[4] ?? ''));
                     Teacher::create([
                         'nip' => $col0 ?: null,
                         'name' => $col1,
                         'position' => $position,
+                        'additional_tasks' => $additionalTasks === [] ? null : $additionalTasks,
                         'phone' => trim((string) ($cells[3] ?? '')) ?: null,
                         'is_active' => true,
                     ]);
