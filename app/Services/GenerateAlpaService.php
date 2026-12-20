@@ -33,7 +33,7 @@ class GenerateAlpaService
             : CarbonImmutable::now($timezone);
         $dateStr = $dateObj->toDateString();
 
-        $holiday = Holiday::query()->where('date', $dateStr)->first();
+        $holiday = Holiday::query()->activeOn($dateStr)->first();
         if ($holiday) {
             return [
                 'date' => $dateStr,

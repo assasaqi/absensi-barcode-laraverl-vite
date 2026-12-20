@@ -42,6 +42,9 @@ interface ReportsProps extends SharedPageProps {
   activeReportTab: ReportTab;
   today: string;
   filters?: ReportFilters;
+  isOffDay?: boolean;
+  offDayName?: string | null;
+  scheduledTeacherIds?: number[];
   classes: Classroom[];
   teachers: Teacher[];
   students: Student[];
@@ -98,7 +101,7 @@ const STATUS_FORM_OPTIONS: Array<{
 const CREATE_STATUS_VALUES: AttendanceRecord['status'][] = ['sakit', 'izin', 'dinas', 'alpa'];
 
 interface AttendanceDialogState {
-  mode: 'create' | 'edit';
+  mode: 'create' | 'edit' | 'notes';
   entityId: number;
   entityName: string;
   attendanceId?: number;
@@ -182,6 +185,9 @@ export default function ReportsPage() {
     activeReportTab,
     today,
     filters,
+    isOffDay = false,
+    offDayName = null,
+    scheduledTeacherIds = [],
     classes,
     teachers,
     students,
@@ -190,7 +196,9 @@ export default function ReportsPage() {
   } = props;
 
   const isAdmin = auth.user?.role === 'admin';
+  const isPiket = auth.user?.role === 'piket';
   const isWali = auth.user?.role === 'wali_kelas';
+  const canManageAttendance = isAdmin || isPiket;
 
   const tab: ReportTab = activeReportTab === 'logs' ? 'logs' : 'daily';
   const [target, setTarget] = useState<AttendableType>(filters?.target ?? 'student');
@@ -219,6 +227,10 @@ export default function ReportsPage() {
   const effectiveTarget: AttendableType = isWali ? 'student' : target;
   const isTeacher = effectiveTarget === 'teacher';
   const classMap = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
+  const scheduledTeacherIdSet = useMemo(
+    () => new Set((scheduledTeacherIds ?? []).map((id) => Number(id))),
+    [scheduledTeacherIds],
+  );
 
   const filteredLogs = useMemo(() => {
     const query = logSearch.trim().toLowerCase();
@@ -309,14 +321,26 @@ export default function ReportsPage() {
   }, [attendances, selectedDate, effectiveTarget]);
 
   const dailySummary = useMemo(() => {
-    const counts = { hadir: 0, terlambat: 0, sakit: 0, izin: 0, dinas: 0, alpa: 0, belum: 0 };
+    const counts = {
+      hadir: 0,
+      terlambat: 0,
+      sakit: 0,
+      izin: 0,
+      dinas: 0,
+      alpa: 0,
+      belum: 0,
+      tidakAdaJadwal: 0,
+      libur: 0,
+    };
     for (const entity of filteredEntities) {
       const rec = dailyMap.get(entity.id);
       if (rec) counts[rec.status]++;
+      else if (isOffDay) counts.libur++;
+      else if (isTeacher && !scheduledTeacherIdSet.has(entity.id)) counts.tidakAdaJadwal++;
       else counts.belum++;
     }
     return counts;
-  }, [filteredEntities, dailyMap]);
+  }, [filteredEntities, dailyMap, isTeacher, scheduledTeacherIdSet, isOffDay]);
 
   const openCreateDialog = (entity: { id: number; name: string }) => {
     setAttendanceDialog({ mode: 'create', entityId: entity.id, entityName: entity.name });
@@ -378,6 +402,25 @@ export default function ReportsPage() {
       setAttendanceDialog(null);
     };
 
+    if (attendanceDialog.mode === 'notes') {
+      router.patch(
+        `/attendances/${attendanceDialog.attendanceId}/notes`,
+        { notes: trimmed },
+        {
+          preserveScroll: true,
+          preserveState: true,
+          onSuccess: handleSuccess,
+          onError: (errors) => {
+            setFormError(errors.notes ?? 'Gagal menyimpan catatan kehadiran.');
+          },
+          onFinish: () => {
+            setSavingAttendance(false);
+          },
+        },
+      );
+      return;
+    }
+
     if (attendanceDialog.mode === 'create') {
       router.post(
         '/attendances/manual',
@@ -410,7 +453,7 @@ export default function ReportsPage() {
         check_in: formCheckIn,
         check_out: formCheckOut,
         notes: trimmed,
-        reason: 'Edit kehadiran dari laporan harian',
+        reason: 'Edit kehadiran dari riwayat harian',
       },
       {
         preserveScroll: true,
@@ -444,19 +487,19 @@ export default function ReportsPage() {
   const pageTitle = tab === 'logs'
     ? 'Audit Log'
     : isTeacher
-      ? 'Laporan Guru'
+      ? 'Riwayat Guru'
       : isWali
-        ? 'Laporan & RDM'
-        : 'Laporan Siswa';
+        ? 'Riwayat & RDM'
+        : 'Riwayat Siswa';
 
   const pageHeading = tab === 'logs'
     ? 'Audit Log'
     : isTeacher
-      ? 'Laporan Guru'
-      : 'Laporan Siswa';
+      ? 'Riwayat Guru'
+      : 'Riwayat Siswa';
 
   const reportFiltersNode = (
-    <div className="panel-table-filters no-print" role="region" aria-label="Filter Laporan">
+    <div className="panel-table-filters no-print" role="region" aria-label="Filter Riwayat">
       {!isTeacher && (
         <div className="field filter-select-class">
           <label htmlFor="report-class" className="visually-hidden">Kelas</label>
@@ -484,7 +527,7 @@ export default function ReportsPage() {
         <DatePickerInput
           id="report-date"
           value={selectedDate}
-          ariaLabel="Tanggal laporan"
+          ariaLabel="Tanggal riwayat"
           onChange={(nextDate) => {
             setSelectedDate(nextDate);
             navigateReport({ date: nextDate });
@@ -522,7 +565,7 @@ export default function ReportsPage() {
   const printTargetLabel = isTeacher ? 'Guru' : `Siswa (${selectedClassName})`;
   const printTitle =
     tab === 'daily'
-      ? 'Laporan Kehadiran Harian'
+      ? 'Riwayat Kehadiran Harian'
       : 'Audit Log Presensi';
   const printSubtitle =
     tab === 'daily'
@@ -532,6 +575,7 @@ export default function ReportsPage() {
   return (
     <>
       <Head title={pageTitle} />
+      <style>{`@page { size: A4 portrait; margin: 12mm; }`}</style>
 
       <div className="report-page">
         <PrintReportHeader
@@ -552,25 +596,25 @@ export default function ReportsPage() {
               {reportFiltersNode}
             </div>
 
-            <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel laporan harian">
+            <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel riwayat harian">
               <table className="report-table report-table-daily">
                 <colgroup>
-                  <col style={{ width: isAdmin ? '4%' : '4.5%' }} />
+                  <col style={{ width: canManageAttendance ? '4%' : '4.5%' }} />
                   <col
                     className={isTeacher ? 'col-nama-guru' : undefined}
-                    style={{ width: isTeacher ? (isAdmin ? '18%' : '19.5%') : (isAdmin ? '19%' : '20.5%') }}
+                    style={{ width: isTeacher ? (canManageAttendance ? '18%' : '19.5%') : (canManageAttendance ? '19%' : '20.5%') }}
                   />
-                  {!isTeacher && <col style={{ width: isAdmin ? '10.5%' : '11%' }} />}
-                  {!isTeacher && <col style={{ width: isAdmin ? '5%' : '5.5%' }} />}
+                  {!isTeacher && <col style={{ width: canManageAttendance ? '10.5%' : '11%' }} />}
+                  {!isTeacher && <col style={{ width: canManageAttendance ? '5%' : '5.5%' }} />}
                   <col
                     className={isTeacher ? 'col-jabatan' : undefined}
-                    style={{ width: isTeacher ? (isAdmin ? '18%' : '19.5%') : (isAdmin ? '10%' : '10.5%') }}
+                    style={{ width: isTeacher ? (canManageAttendance ? '18%' : '19.5%') : (canManageAttendance ? '10%' : '10.5%') }}
                   />
-                  <col style={{ width: isAdmin ? '8.5%' : '9%' }} />
-                  <col style={{ width: isAdmin ? '8.5%' : '9%' }} />
-                  <col style={{ width: isAdmin ? '11.5%' : '12%' }} />
-                  <col style={{ width: isTeacher ? (isAdmin ? '22.5%' : '26.5%') : (isAdmin ? '14%' : '18%') }} />
-                  {isAdmin && <col style={{ width: '9%' }} />}
+                  <col style={{ width: canManageAttendance ? '8.5%' : '9%' }} />
+                  <col style={{ width: canManageAttendance ? '8.5%' : '9%' }} />
+                  <col style={{ width: canManageAttendance ? '11.5%' : '12%' }} />
+                  <col style={{ width: isTeacher ? (canManageAttendance ? '22.5%' : '26.5%') : (canManageAttendance ? '14%' : '18%') }} />
+                  {canManageAttendance && <col style={{ width: '9%' }} />}
                 </colgroup>
                 <thead>
                   <tr>
@@ -585,7 +629,7 @@ export default function ReportsPage() {
                     <th scope="col">Pulang</th>
                     <th scope="col">Status</th>
                     <th scope="col">Catatan</th>
-                    {isAdmin && (
+                    {canManageAttendance && (
                       <th scope="col" className="no-print" style={{ textAlign: 'right' }}>
                         Aksi
                       </th>
@@ -596,7 +640,7 @@ export default function ReportsPage() {
                   {filteredEntities.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={(isTeacher ? 7 : 9) + (isAdmin ? 1 : 0)}
+                        colSpan={(isTeacher ? 7 : 9) + (canManageAttendance ? 1 : 0)}
                         style={{ textAlign: 'center', padding: '1.5rem' }}
                       >
                         Belum ada data {isTeacher ? 'guru' : 'siswa'} yang cocok.
@@ -628,6 +672,12 @@ export default function ReportsPage() {
                           <td>
                             {rec ? (
                               <StatusTag status={rec.status} />
+                            ) : isOffDay ? (
+                              <span className="cell-sub" title={offDayName ?? undefined}>
+                                Libur
+                              </span>
+                            ) : isTeacher && !scheduledTeacherIdSet.has(entity.id) ? (
+                              <span className="cell-sub">Tidak Ada Jadwal</span>
                             ) : (
                               <span className="cell-sub">Belum Absen</span>
                             )}
@@ -636,16 +686,18 @@ export default function ReportsPage() {
                             {!rec ? (
                               '-'
                             ) : (
-                              <span
-                                className={`report-note-text${
-                                  !rec.notes && requiresNote(rec.status) ? ' report-note-missing' : ''
-                                }`}
-                              >
-                                {rec.notes || (requiresNote(rec.status) ? 'Wajib diisi' : '-')}
-                              </span>
+                              <div className="report-note-cell">
+                                <span
+                                  className={`report-note-text${
+                                    !rec.notes && requiresNote(rec.status) ? ' report-note-missing' : ''
+                                  }`}
+                                >
+                                  {rec.notes || (requiresNote(rec.status) ? 'Wajib diisi' : '-')}
+                                </span>
+                              </div>
                             )}
                           </td>
-                          {isAdmin && (
+                          {canManageAttendance && (
                             <td className="no-print" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                               {rec ? (
                                 <RowActionMenu
@@ -654,6 +706,7 @@ export default function ReportsPage() {
                                     {
                                       key: 'edit',
                                       label: 'Edit Kehadiran',
+                                      iconOnly: true,
                                       className: 'report-note-action',
                                       title: 'Edit status & catatan kehadiran',
                                       ariaLabel: `Edit kehadiran ${entity.name}`,
@@ -672,6 +725,7 @@ export default function ReportsPage() {
                                     {
                                       key: 'create',
                                       label: 'Input Kehadiran',
+                                      iconOnly: true,
                                       className: 'report-status-input',
                                       title: 'Input Sakit / Izin / Dinas / Alpa',
                                       ariaLabel: `Input kehadiran ${entity.name}`,
@@ -702,7 +756,9 @@ export default function ReportsPage() {
               </span>
               <span>
                 Hadir: {dailySummary.hadir} · Terlambat: {dailySummary.terlambat} · Sakit: {dailySummary.sakit} · Izin: {dailySummary.izin}
-                {isTeacher ? ` · Dinas: ${dailySummary.dinas}` : ''} · Alpa: {dailySummary.alpa} · Belum Absen: {dailySummary.belum}
+                {isTeacher ? ` · Dinas: ${dailySummary.dinas}` : ''}
+                {dailySummary.libur > 0 ? ` · Libur: ${dailySummary.libur}` : ''} · Alpa: {dailySummary.alpa}
+                {isTeacher ? ` · Tidak Ada Jadwal: ${dailySummary.tidakAdaJadwal}` : ''} · Belum Absen: {dailySummary.belum}
               </span>
             </div>
           </section>
@@ -853,7 +909,7 @@ export default function ReportsPage() {
         className="manual-attendance-dialog"
         title={
           attendanceDialog
-            ? `${attendanceDialog.mode === 'edit' ? 'Edit' : 'Input'} Kehadiran — ${
+            ? `${attendanceDialog.mode === 'edit' ? 'Edit' : attendanceDialog.mode === 'notes' ? 'Edit Catatan' : 'Input'} Kehadiran - ${
                 attendanceDialog.entityName
               }`
             : 'Input Kehadiran'
@@ -883,49 +939,57 @@ export default function ReportsPage() {
         <form id="attendance-form" className="form-stack" onSubmit={submitAttendanceForm}>
           {attendanceDialog?.mode === 'create' && (
             <p className="cell-sub" style={{ margin: 0 }}>
-              Tanggal laporan: {formatDisplayDateLong(selectedDate)}
+              Tanggal riwayat: {formatDisplayDateLong(selectedDate)}
             </p>
           )}
-          <div className="field">
-            <label htmlFor="attendance-status">Status</label>
-            <select
-              id="attendance-status"
-              className="control-input"
-              value={formStatus}
-              onChange={(e) => handleFormStatusChange(e.target.value as AttendanceRecord['status'])}
-              disabled={savingAttendance}
-              autoFocus
-            >
-              {dialogStatusOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          {attendanceDialog?.mode === 'edit' && (
-            <div className="attendance-time-grid">
+          {attendanceDialog?.mode === 'notes' ? (
+            <p className="cell-sub" style={{ margin: 0 }}>
+              Status: {STATUS_FORM_OPTIONS.find((option) => option.value === formStatus)?.label ?? formStatus}
+            </p>
+          ) : (
+            <>
               <div className="field">
-                <label htmlFor="attendance-check-in">Jam Masuk</label>
-                <TimePickerInput
-                  id="attendance-check-in"
-                  value={formCheckIn}
-                  onChange={setFormCheckIn}
+                <label htmlFor="attendance-status">Status</label>
+                <select
+                  id="attendance-status"
+                  className="control-input"
+                  value={formStatus}
+                  onChange={(e) => handleFormStatusChange(e.target.value as AttendanceRecord['status'])}
                   disabled={savingAttendance}
-                  withSeconds
-                />
+                  autoFocus
+                >
+                  {dialogStatusOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <div className="field">
-                <label htmlFor="attendance-check-out">Jam Pulang</label>
-                <TimePickerInput
-                  id="attendance-check-out"
-                  value={formCheckOut}
-                  onChange={setFormCheckOut}
-                  disabled={savingAttendance}
-                  withSeconds
-                />
-              </div>
-            </div>
+              {attendanceDialog?.mode === 'edit' && (
+                <div className="attendance-time-grid">
+                  <div className="field">
+                    <label htmlFor="attendance-check-in">Jam Masuk</label>
+                    <TimePickerInput
+                      id="attendance-check-in"
+                      value={formCheckIn}
+                      onChange={setFormCheckIn}
+                      disabled={savingAttendance}
+                      withSeconds
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="attendance-check-out">Jam Pulang</label>
+                    <TimePickerInput
+                      id="attendance-check-out"
+                      value={formCheckOut}
+                      onChange={setFormCheckOut}
+                      disabled={savingAttendance}
+                      withSeconds
+                    />
+                  </div>
+                </div>
+              )}
+            </>
           )}
           <div className="field">
             <label htmlFor="attendance-notes">

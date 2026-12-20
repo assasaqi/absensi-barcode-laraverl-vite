@@ -68,6 +68,29 @@ class AttendanceScanStateMachineTest extends TestCase
         $this->assertSame('NON_OPERATIONAL_DAY', $sundayRes['code']);
     }
 
+    public function test_holiday_date_range_blocks_scans_on_every_day_in_range(): void
+    {
+        $student = Student::query()->where('is_active', true)->firstOrFail();
+
+        Holiday::create([
+            'date' => '2026-08-24',
+            'end_date' => '2026-08-26',
+            'name' => 'Libur Awal Pekan',
+            'is_national' => false,
+        ]);
+
+        foreach (['2026-08-24 07:00:00', '2026-08-25 07:00:00', '2026-08-26 07:00:00'] as $moment) {
+            $result = $this->service->processScan(
+                $student->qr_token,
+                $this->piket,
+                CarbonImmutable::parse($moment, 'Asia/Jakarta')
+            );
+            $this->assertFalse($result['ok']);
+            $this->assertSame(422, $result['httpStatus']);
+            $this->assertSame('HOLIDAY', $result['code']);
+        }
+    }
+
     public function test_full_check_in_cooldown_early_checkout_and_checkout_lifecycle(): void
     {
         $student = Student::query()->where('is_active', true)->firstOrFail();

@@ -14,6 +14,8 @@ class Teacher extends Model
 
     public const MAX_ADDITIONAL_TASK_LENGTH = 80;
 
+    public const ADDITIONAL_TASK_WAKA_KURIKULUM = 'Waka Kurikulum';
+
     /**
      * @var list<string>
      */

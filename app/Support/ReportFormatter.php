@@ -121,11 +121,25 @@ class ReportFormatter
      */
     public static function monthHolidayDates(CarbonImmutable $monthStart): array
     {
-        return Holiday::query()
-            ->whereBetween('date', [$monthStart->toDateString(), $monthStart->endOfMonth()->toDateString()])
-            ->pluck('date')
-            ->mapWithKeys(fn ($d) => [$d->format('Y-m-d') => true])
-            ->all();
+        $monthEnd = $monthStart->endOfMonth();
+        $holidays = Holiday::query()
+            ->overlapping($monthStart->toDateString(), $monthEnd->toDateString())
+            ->get();
+
+        $dates = [];
+        foreach ($holidays as $holiday) {
+            $start = CarbonImmutable::parse($holiday->date->format('Y-m-d'));
+            $end = CarbonImmutable::parse(($holiday->end_date ?? $holiday->date)->format('Y-m-d'));
+            $cursor = $start->lessThan($monthStart) ? $monthStart : $start;
+            $limit = $end->greaterThan($monthEnd) ? $monthEnd : $end;
+
+            while ($cursor->lessThanOrEqualTo($limit)) {
+                $dates[$cursor->format('Y-m-d')] = true;
+                $cursor = $cursor->addDay();
+            }
+        }
+
+        return $dates;
     }
 
     /**

@@ -39,7 +39,12 @@ export function NativeDialog({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDialogElement>) => {
     if (preventLightDismiss || !dialogRef.current) return;
-    const r = dialogRef.current.getBoundingClientRect();
+    const dialog = dialogRef.current;
+    const target = e.target as Node | null;
+    // Klik pada elemen di dalam dialog (termasuk popover kalender yang secara
+    // visual bisa melewati batas dialog) bukan klik backdrop.
+    if (target && dialog.contains(target) && target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
     const outside =
       e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     if (outside) {

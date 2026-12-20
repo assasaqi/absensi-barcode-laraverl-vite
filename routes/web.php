@@ -46,36 +46,54 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/api/attendance/scan', [KioskController::class, 'scan'])
             ->middleware('throttle:kiosk-scan')
             ->name('api.attendance.scan');
-        Route::post('/attendances/generate-absent', [AttendanceActionController::class, 'generateAbsent'])
-            ->name('attendances.generate-absent');
     });
 
-    // Manual absences (Admin, Piket for today, Wali Kelas for homeroom students)
+    // Manual absences (Admin, Piket, and Wali Kelas for homeroom students)
     Route::post('/attendances/manual', [AttendanceActionController::class, 'storeManual'])
         ->middleware('role:admin,piket,wali_kelas')
         ->name('attendances.manual');
 
-    // Admin corrections (Super Admin only)
-    Route::middleware('role:admin')->group(function (): void {
+    // Admin & Piket corrections; auto-alpa remains Super Admin only.
+    Route::middleware('role:admin,piket')->group(function (): void {
         Route::put('/attendances/{attendance}', [AttendanceActionController::class, 'updateCorrection'])
             ->name('attendances.update');
-        Route::patch('/attendances/{attendance}/notes', [AttendanceActionController::class, 'updateNotes'])
-            ->name('attendances.notes');
     });
 
-    // Reports & exports (Admin, Piket & Wali Kelas — Wali Kelas strictly scoped in controller)
+    Route::middleware('role:admin')->group(function (): void {
+        Route::post('/attendances/generate-absent', [AttendanceActionController::class, 'generateAbsent'])
+            ->name('attendances.generate-absent');
+    });
+
+    Route::patch('/attendances/{attendance}/notes', [AttendanceActionController::class, 'updateNotes'])
+        ->middleware('role:admin,piket')
+        ->name('attendances.notes');
+
+    // Daily reports for Admin, Piket & Wali Kelas (Wali Kelas strictly scoped in controller)
     Route::middleware('role:admin,piket,wali_kelas')->group(function (): void {
         Route::get('/reports/daily', [ReportController::class, 'daily'])->name('reports.daily');
-        Route::get('/reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
-        Route::get('/reports/monthly/export', [ReportController::class, 'exportMonthly'])->name('reports.monthly.export');
-        Route::get('/reports/logs', [ReportController::class, 'logs'])->middleware('role:admin')->name('reports.logs');
         Route::get('/reports/export', [ReportController::class, 'export'])->name('reports.export');
     });
+
+    // Monthly recap is not available for Petugas Piket.
+    Route::middleware('role:admin,wali_kelas')->group(function (): void {
+        Route::get('/reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
+        Route::get('/reports/monthly/export', [ReportController::class, 'exportMonthly'])->name('reports.monthly.export');
+    });
+
+    Route::get('/reports/logs', [ReportController::class, 'logs'])
+        ->middleware('role:admin')
+        ->name('reports.logs');
 
     // QR Cards (Admin & Wali Kelas — Wali Kelas strictly scoped in controller)
     Route::middleware('role:admin,wali_kelas')->group(function (): void {
         Route::get('/cards', [MasterDataController::class, 'cards'])->name('cards.index');
         Route::get('/cards/export-pdf', [MasterDataController::class, 'exportCardsPdf'])->name('cards.export-pdf');
+    });
+
+    // Data Guru (Admin penuh; Waka Kurikulum hanya kelola Jabatan & Tugas Tambahan)
+    Route::middleware('role:admin,waka_kurikulum')->group(function (): void {
+        Route::get('/teachers', [MasterDataController::class, 'teachers'])->name('teachers.index');
+        Route::put('/teachers/{teacher}', [MasterDataController::class, 'updateTeacher'])->name('teachers.update');
     });
 
     // Master Data (Super Admin only)
@@ -90,9 +108,8 @@ Route::middleware('auth')->group(function (): void {
             ->name('students.qr-card.jpg');
         Route::delete('/students/{student}', [MasterDataController::class, 'destroyStudent'])->name('students.destroy');
 
-        Route::get('/teachers', [MasterDataController::class, 'teachers'])->name('teachers.index');
         Route::post('/teachers', [MasterDataController::class, 'storeTeacher'])->name('teachers.store');
-        Route::put('/teachers/{teacher}', [MasterDataController::class, 'updateTeacher'])->name('teachers.update');
+        Route::post('/teachers/{teacher}/account', [MasterDataController::class, 'createTeacherAccount'])->name('teachers.account.create');
         Route::post('/teachers/{teacher}/toggle-active', [MasterDataController::class, 'toggleTeacherActive'])->name('teachers.toggle');
         Route::post('/teachers/{teacher}/regenerate-qr', [MasterDataController::class, 'regenerateTeacherQr'])->name('teachers.regenerate-qr');
         Route::get('/teachers/{teacher}/qr-card.jpg', [MasterDataController::class, 'downloadTeacherCardJpg'])
@@ -113,15 +130,19 @@ Route::middleware('auth')->group(function (): void {
             ->name('master.import');
     });
 
-    // Teaching Schedules (Admin & Petugas Piket)
-    Route::middleware('role:admin,piket')->group(function (): void {
-        Route::get('/teaching-schedules', [TeachingScheduleController::class, 'index'])->name('teaching-schedules.index');
+    // Teaching & Picket Schedules: Piket hanya bisa melihat rekap jadwal mengajar dan jadwal piket.
+    Route::middleware('role:admin,piket,waka_kurikulum')->group(function (): void {
         Route::get('/teaching-schedules/recap', [TeachingScheduleController::class, 'recap'])->name('teaching-schedules.recap');
+        Route::get('/picket-schedules', [PicketScheduleController::class, 'index'])->name('picket-schedules.index');
+    });
+
+    // Pengelolaan jadwal (tambah/ubah/hapus) hanya Super Admin & Waka Kurikulum.
+    Route::middleware('role:admin,waka_kurikulum')->group(function (): void {
+        Route::get('/teaching-schedules', [TeachingScheduleController::class, 'index'])->name('teaching-schedules.index');
         Route::post('/teaching-schedules', [TeachingScheduleController::class, 'store'])->name('teaching-schedules.store');
         Route::put('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'update'])->name('teaching-schedules.update');
         Route::delete('/teaching-schedules/{teachingSchedule}', [TeachingScheduleController::class, 'destroy'])->name('teaching-schedules.destroy');
 
-        Route::get('/picket-schedules', [PicketScheduleController::class, 'index'])->name('picket-schedules.index');
         Route::post('/picket-schedules', [PicketScheduleController::class, 'store'])->name('picket-schedules.store');
         Route::put('/picket-schedules/{picketSchedule}', [PicketScheduleController::class, 'update'])->name('picket-schedules.update');
         Route::delete('/picket-schedules/{picketSchedule}', [PicketScheduleController::class, 'destroy'])->name('picket-schedules.destroy');

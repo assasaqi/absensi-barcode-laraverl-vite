@@ -1,11 +1,11 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Check, ImageSquare, PencilSimple, Plus, Trash, UploadSimple } from '@phosphor-icons/react';
+import { Check, ImageSquare, PencilSimple, Plus, Power, Trash, UploadSimple } from '@phosphor-icons/react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { DatePickerInput } from '../components/DatePickerInput';
 import { NativeDialog } from '../components/NativeDialog';
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu';
 import { TimePickerInput } from '../components/TimePickerInput';
-import { AcademicYear, AttendanceRule, Holiday, Role, SharedPageProps, Teacher, User } from '../types/attendance';
+import { AcademicYear, AttendanceRule, Holiday, Role, SharedPageProps, User } from '../types/attendance';
 
 type SettingsTab = 'school' | 'operational' | 'users' | 'holidays';
 type LegacySettingsTab = 'academic-years' | 'rules';
@@ -16,7 +16,6 @@ interface SettingsProps extends SharedPageProps {
   rules: AttendanceRule[];
   holidays: Holiday[];
   users?: User[];
-  teachers?: Teacher[];
 }
 
 interface ConfirmState {
@@ -58,14 +57,14 @@ const ROLE_LABELS: Record<Role, string> = {
   guru: 'Guru',
 };
 
-const isTeacherRole = (role: Role): boolean => role === 'guru' || role === 'wali_kelas';
-
-// Username akun guru mengikuti PegID (kolom NIP di data guru), atau NUPTK bila PegID kosong.
-const teacherPegId = (teacher: Teacher): string => (teacher.nip || teacher.nuptk || '').trim();
+const formatHolidayRange = (holiday: Holiday): string =>
+  holiday.endDate && holiday.endDate !== holiday.date
+    ? `${holiday.date} s.d. ${holiday.endDate}`
+    : holiday.date;
 
 export default function SettingsPage() {
   const { props } = usePage<SettingsProps>();
-  const { auth, schoolSetting, initialTab, academicYears, rules, holidays, users = [], teachers = [] } = props;
+  const { auth, schoolSetting, initialTab, academicYears, rules, holidays, users = [] } = props;
 
   const [tab, setTab] = useState<SettingsTab>(() => normalizeTab(initialTab || 'school'));
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
@@ -115,6 +114,7 @@ export default function SettingsPage() {
 
   const holidayForm = useForm({
     date: '',
+    end_date: '',
     name: '',
     description: '',
     is_national: true,
@@ -132,19 +132,9 @@ export default function SettingsPage() {
     name: '',
     username: '',
     role: 'piket' as Role,
-    teacher_id: '',
     password: '',
     kiosk_pin: '',
   });
-
-  const userNeedsTeacher = isTeacherRole(userForm.data.role);
-  const selectedTeacher = teachers.find((t) => String(t.id) === userForm.data.teacher_id) ?? null;
-  const selectedTeacherPegId = selectedTeacher ? teacherPegId(selectedTeacher) : '';
-  const linkedTeacherIds = new Set(
-    users
-      .filter((u) => u.id !== editingUser?.id && u.teacherId != null)
-      .map((u) => Number(u.teacherId)),
-  );
 
   const toggleDay = (dayId: number) => {
     const exists = operationalForm.data.operational_days.includes(dayId);
@@ -217,7 +207,6 @@ export default function SettingsPage() {
       name: '',
       username: '',
       role: 'piket',
-      teacher_id: '',
       password: '',
       kiosk_pin: '',
     });
@@ -225,44 +214,16 @@ export default function SettingsPage() {
   };
 
   const openUserEdit = (u: User) => {
-    const linkedTeacher =
-      isTeacherRole(u.role) && u.teacherId
-        ? teachers.find((t) => t.id === Number(u.teacherId)) ?? null
-        : null;
     setEditingUser(u);
     userForm.clearErrors();
     userForm.setData({
-      name: linkedTeacher ? linkedTeacher.name : u.name,
-      username: linkedTeacher ? teacherPegId(linkedTeacher) : u.username,
+      name: u.name,
+      username: u.username,
       role: u.role,
-      teacher_id: u.teacherId ? String(u.teacherId) : '',
       password: '',
       kiosk_pin: '',
     });
     setUserModalOpen(true);
-  };
-
-  const handleUserRoleChange = (nextRole: Role) => {
-    const wasTeacher = isTeacherRole(userForm.data.role);
-    const willTeacher = isTeacherRole(nextRole);
-
-    userForm.setData({
-      ...userForm.data,
-      role: nextRole,
-      teacher_id: '',
-      name: willTeacher || wasTeacher ? '' : userForm.data.name,
-      username: willTeacher || wasTeacher ? '' : userForm.data.username,
-    });
-  };
-
-  const handleUserTeacherChange = (teacherId: string) => {
-    const teacher = teachers.find((t) => String(t.id) === teacherId) ?? null;
-    userForm.setData({
-      ...userForm.data,
-      teacher_id: teacherId,
-      name: teacher ? teacher.name : '',
-      username: teacher ? teacherPegId(teacher) : '',
-    });
   };
 
   const submitProfile = (e: FormEvent) => {
@@ -322,7 +283,7 @@ export default function SettingsPage() {
     holidayForm.post('/holidays', {
       preserveScroll: true,
       onSuccess: () => {
-        holidayForm.reset('date', 'name', 'description');
+        holidayForm.reset('date', 'end_date', 'name', 'description');
         setHolidayModalOpen(false);
       },
     });
@@ -388,7 +349,7 @@ export default function SettingsPage() {
             aria-selected={tab === 'users'}
             onClick={() => switchTab('users')}
           >
-            Akun &amp; PIN Pemindai QR
+            Akun
           </button>
           <button
             type="button"
@@ -465,7 +426,7 @@ export default function SettingsPage() {
 
             <form onSubmit={submitProfile} className="panel school-profile-body" aria-label="Identitas Sekolah dan Kop Surat">
               <div>
-                <h2 className="panel-title panel-title-tight">Identitas Sekolah &amp; Kop Laporan</h2>
+                <h2 className="panel-title panel-title-tight">Identitas Sekolah &amp; Kop Riwayat</h2>
                 <div className="cell-sub">Ditampilkan pada aplikasi dan kepala surat ekspor PDF</div>
               </div>
 
@@ -549,7 +510,7 @@ export default function SettingsPage() {
                 <button type="button" className="btn btn-primary" onClick={() => setYearModalOpen(true)}>
                   <md-ripple />
                   <Plus size={18} aria-hidden="true" />
-                  <span>Tambah Tahun Ajaran</span>
+                  <span>Tambah</span>
                 </button>
               </div>
               <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel tahun ajaran">
@@ -584,7 +545,7 @@ export default function SettingsPage() {
                                 {
                                   key: 'activate',
                                   label: 'Aktifkan',
-                                  className: 'btn btn-sm btn-tonal',
+                                  iconOnly: true,
                                   icon: <Check size={14} className="icon-green" aria-hidden="true" />,
                                   onClick: () =>
                                     setConfirmState({
@@ -617,7 +578,7 @@ export default function SettingsPage() {
                 <button type="button" className="btn btn-primary" onClick={openRuleCreate}>
                   <md-ripple />
                   <Plus size={18} aria-hidden="true" />
-                  <span>Tambah Aturan</span>
+                  <span>Tambah</span>
                 </button>
               </div>
               <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel aturan jam presensi">
@@ -659,12 +620,14 @@ export default function SettingsPage() {
                                 {
                                   key: 'edit',
                                   label: 'Edit',
+                                  iconOnly: true,
                                   icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
                                   onClick: () => openRuleEdit(r),
                                 },
                                 {
                                   key: 'delete',
                                   label: 'Hapus',
+                                  iconOnly: true,
                                   tone: 'danger',
                                   icon: <Trash size={14} aria-hidden="true" />,
                                   onClick: () =>
@@ -693,13 +656,13 @@ export default function SettingsPage() {
           <section className="panel-table" aria-label="Manajemen Akun dan PIN Pemindai QR">
             <div className="panel-table-head">
               <div>
-                <h2 className="panel-table-title">Akun Pengguna &amp; PIN Pemindai QR</h2>
-                <div className="panel-table-meta">Kelola akun Super Admin, Petugas Piket, Wali Kelas, dan PIN keluar Pemindai QR</div>
+                <h2 className="panel-table-title">Akun Pengguna</h2>
+                <div className="panel-table-meta">Kelola akun Super Admin, Petugas Piket, dan PIN keluar Pemindai QR. Akun guru dikelola dari menu Data Guru.</div>
               </div>
               <button type="button" className="btn btn-primary" onClick={openUserCreate}>
                 <md-ripple />
                 <Plus size={18} aria-hidden="true" />
-                <span>Tambah Akun</span>
+                <span>Tambah</span>
               </button>
             </div>
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel akun pengguna">
@@ -722,6 +685,7 @@ export default function SettingsPage() {
                       {
                         key: 'edit',
                         label: 'Edit',
+                        iconOnly: true,
                         icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
                         onClick: () => openUserEdit(u),
                       },
@@ -730,7 +694,15 @@ export default function SettingsPage() {
                       actions.push({
                         key: 'toggle',
                         label: u.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                        iconOnly: true,
                         tone: u.isActive ? 'danger' : 'default',
+                        icon: (
+                          <Power
+                            size={14}
+                            className={u.isActive ? 'icon-red' : 'icon-green'}
+                            aria-hidden="true"
+                          />
+                        ),
                         onClick: () =>
                           setConfirmState({
                             title: u.isActive ? 'Nonaktifkan Akun' : 'Aktifkan Akun',
@@ -788,7 +760,7 @@ export default function SettingsPage() {
               <button type="button" className="btn btn-primary" onClick={() => setHolidayModalOpen(true)}>
                 <md-ripple />
                 <Plus size={18} aria-hidden="true" />
-                <span>Tambah Hari Libur</span>
+                <span>Tambah</span>
               </button>
             </div>
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel daftar hari libur">
@@ -814,7 +786,7 @@ export default function SettingsPage() {
                     holidays.map((h, idx) => (
                       <tr key={h.id}>
                         <td className="num">{idx + 1}</td>
-                        <td className="num">{h.date}</td>
+                        <td className="num">{formatHolidayRange(h)}</td>
                         <td style={{ fontWeight: 600 }}>{h.name}</td>
                         <td>
                           <span className="status-tag" data-tone={h.isNational ? 'info' : 'neutral'}>
@@ -829,12 +801,13 @@ export default function SettingsPage() {
                               {
                                 key: 'delete',
                                 label: 'Hapus',
+                                iconOnly: true,
                                 tone: 'danger',
                                 icon: <Trash size={14} aria-hidden="true" />,
                                 onClick: () =>
                                   setConfirmState({
                                     title: 'Hapus Hari Libur',
-                                    message: `Yakin ingin menghapus hari libur "${h.name}" (${h.date})?`,
+                                    message: `Yakin ingin menghapus hari libur "${h.name}" (${formatHolidayRange(h)})?`,
                                     confirmLabel: 'Hapus',
                                     danger: true,
                                     onConfirm: () => router.delete(`/holidays/${h.id}`, { preserveScroll: true }),
@@ -869,59 +842,25 @@ export default function SettingsPage() {
                   className="control-input"
                   value={userForm.data.role}
                   disabled={editingUser !== null && editingUser.id === auth.user?.id}
-                  onChange={(e) => handleUserRoleChange(e.target.value as Role)}
+                  onChange={(e) => userForm.setData('role', e.target.value as Role)}
                 >
                   <option value="admin">Super Admin</option>
                   <option value="piket">Petugas Piket</option>
-                  <option value="wali_kelas">Wali Kelas</option>
-                  <option value="guru">Guru</option>
                 </select>
               </div>
 
-              {userNeedsTeacher ? (
-                <div className="field">
-                  <label htmlFor="usr-teacher">Data Guru</label>
-                  <select
-                    id="usr-teacher"
-                    className="control-input"
-                    value={userForm.data.teacher_id}
-                    onChange={(e) => handleUserTeacherChange(e.target.value)}
-                    required
-                  >
-                    <option value="">-- Pilih Guru dari Data Master --</option>
-                    {teachers.map((t) => {
-                      const linkedElsewhere = linkedTeacherIds.has(t.id);
-                      const inactive = t.isActive === false;
-                      const identifier = t.nip || t.nuptk;
-                      return (
-                        <option
-                          key={t.id}
-                          value={String(t.id)}
-                          disabled={linkedElsewhere || (inactive && String(t.id) !== userForm.data.teacher_id)}
-                        >
-                          {t.name}
-                          {identifier ? ` — ${t.nip ? 'PegID' : 'NUPTK'} ${identifier}` : ''}
-                          {linkedElsewhere ? ' (sudah punya akun)' : inactive ? ' (nonaktif)' : ''}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {userForm.errors.teacher_id && <span className="error-msg">{userForm.errors.teacher_id}</span>}
-                </div>
-              ) : (
-                <div className="field">
-                  <label htmlFor="usr-name">Nama Lengkap</label>
-                  <input
-                    id="usr-name"
-                    type="text"
-                    className="control-input"
-                    value={userForm.data.name}
-                    onChange={(e) => userForm.setData('name', e.target.value)}
-                    required
-                  />
-                  {userForm.errors.name && <span className="error-msg">{userForm.errors.name}</span>}
-                </div>
-              )}
+              <div className="field">
+                <label htmlFor="usr-name">Nama Lengkap</label>
+                <input
+                  id="usr-name"
+                  type="text"
+                  className="control-input"
+                  value={userForm.data.name}
+                  onChange={(e) => userForm.setData('name', e.target.value)}
+                  required
+                />
+                {userForm.errors.name && <span className="error-msg">{userForm.errors.name}</span>}
+              </div>
 
               <div className="field">
                 <label htmlFor="usr-username">Nama Pengguna</label>
@@ -929,18 +868,13 @@ export default function SettingsPage() {
                   id="usr-username"
                   type="text"
                   className="control-input mono"
-                  placeholder={userNeedsTeacher ? 'Terisi otomatis dari PegID guru' : 'Contoh: 50202062186002'}
+                  placeholder="Contoh: 50202062186002"
                   value={userForm.data.username}
                   onChange={(e) => userForm.setData('username', e.target.value)}
-                  readOnly={userNeedsTeacher}
                   autoComplete="off"
                   required
                 />
-                {userForm.errors.username ? (
-                  <span className="error-msg">{userForm.errors.username}</span>
-                ) : userNeedsTeacher && selectedTeacher && !selectedTeacherPegId ? (
-                  <span className="error-msg">Guru ini belum memiliki PegID di Data Master → Guru.</span>
-                ) : null}
+                {userForm.errors.username && <span className="error-msg">{userForm.errors.username}</span>}
               </div>
             </div>
 
@@ -1166,26 +1100,44 @@ export default function SettingsPage() {
           <div className="form-stack">
             <div className="grid-2">
               <div className="field">
-                <label htmlFor="hl-date">Tanggal</label>
+                <label htmlFor="hl-date">Tanggal Mulai</label>
                 <DatePickerInput
                   id="hl-date"
                   value={holidayForm.data.date}
-                  onChange={(nextDate) => holidayForm.setData('date', nextDate)}
+                  onChange={(nextDate) =>
+                    holidayForm.setData((data) => ({
+                      ...data,
+                      date: nextDate,
+                      end_date:
+                        !data.end_date || data.end_date < nextDate ? nextDate : data.end_date,
+                    }))
+                  }
                 />
                 {holidayForm.errors.date && <span className="error-msg">{holidayForm.errors.date}</span>}
               </div>
               <div className="field">
-                <label htmlFor="hl-type">Jenis Libur</label>
-                <select
-                  id="hl-type"
-                  className="control-input"
-                  value={holidayForm.data.is_national ? '1' : '0'}
-                  onChange={(e) => holidayForm.setData('is_national', e.target.value === '1')}
-                >
-                  <option value="1">Libur Nasional</option>
-                  <option value="0">Libur Sekolah</option>
-                </select>
+                <label htmlFor="hl-end-date">Tanggal Berakhir</label>
+                <DatePickerInput
+                  id="hl-end-date"
+                  value={holidayForm.data.end_date}
+                  onChange={(nextDate) => holidayForm.setData('end_date', nextDate)}
+                />
+                {holidayForm.errors.end_date && (
+                  <span className="error-msg">{holidayForm.errors.end_date}</span>
+                )}
               </div>
+            </div>
+            <div className="field">
+              <label htmlFor="hl-type">Jenis Libur</label>
+              <select
+                id="hl-type"
+                className="control-input"
+                value={holidayForm.data.is_national ? '1' : '0'}
+                onChange={(e) => holidayForm.setData('is_national', e.target.value === '1')}
+              >
+                <option value="1">Libur Nasional</option>
+                <option value="0">Libur Sekolah</option>
+              </select>
             </div>
             <div className="field">
               <label htmlFor="hl-name">Nama Hari Libur</label>

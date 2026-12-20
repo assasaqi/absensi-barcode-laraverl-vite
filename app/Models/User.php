@@ -54,6 +54,28 @@ class User extends Authenticatable
     }
 
     /**
+     * Guru yang memiliki tugas tambahan Waka Kurikulum mendapat akses
+     * mengelola jadwal mengajar, jadwal piket, dan jabatan/tugas tambahan guru.
+     */
+    public function isWakaKurikulum(): bool
+    {
+        if (! $this->teacher_id) {
+            return false;
+        }
+
+        $this->loadMissing('teacher');
+        $target = mb_strtolower(Teacher::ADDITIONAL_TASK_WAKA_KURIKULUM);
+
+        foreach ($this->teacher?->additionalTaskLabels() ?? [] as $task) {
+            if (mb_strtolower($task) === $target) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Return class IDs taught as homeroom teacher in the currently active academic year.
      *
      * @return list<int>

@@ -247,9 +247,7 @@ export default function DashboardPage() {
         <section className="panel-table mobile-card-table" aria-label="Aktivitas Hari Ini">
           <div className="panel-table-head">
             <div>
-              <h2 className="panel-table-title">
-                Aktivitas Hari Ini ({filteredRecords.length})
-              </h2>
+              <h2 className="panel-table-title">Aktivitas Hari Ini</h2>
             </div>
 
             <div className="page-actions activity-toolbar">

@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Attendance;
+use App\Models\Holiday;
 use App\Models\SchoolClass;
 use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeachingSchedule;
 use App\Models\User;
 use App\Services\GenerateAlpaService;
 use App\Services\TeachingScheduleService;
@@ -14,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Reader\XLSX\Reader;
@@ -39,13 +42,27 @@ class RbacAndReportsTest extends TestCase
         $this->wali = User::query()->where('role', 'wali_kelas')->firstOrFail();
     }
 
-    public function test_piket_access_and_today_only_operational_permissions(): void
+    public function test_piket_access_is_limited_to_dashboard_kiosk_reports_recap_and_picket_schedule(): void
     {
         $this->actingAs($this->piket);
 
-        // Petugas piket mendapat akses menu Manajemen terbatas:
-        // Laporan (Guru, Siswa, Rekap Bulanan) dan Jadwal Mengajar.
-        // Halaman Audit Log, Data Siswa, Data Guru, Data Kelas, dan Kartu QR tidak boleh diakses.
+        // Menu yang tersedia untuk Petugas Piket: Dashboard, Pemindai QR,
+        // Riwayat Guru, Riwayat Siswa, Rekap Jadwal Mengajar, dan Jadwal Piket.
+        $this->get('/dashboard')->assertOk();
+        $this->get('/kiosk')->assertOk();
+        $this->get('/reports/daily')->assertOk();
+        $this->get('/reports/daily?target=teacher')->assertOk();
+        $this->get('/reports/daily?target=student')->assertOk();
+        $this->get('/reports/export?type=daily&target=teacher&format=pdf')->assertOk();
+        $this->get('/teaching-schedules/recap')->assertOk();
+        $this->get('/picket-schedules')->assertOk();
+        $this->getJson('/api/attendance/today')->assertOk();
+
+        // Laporan bulanan, audit log, Data Master, Kartu QR, dan Pengaturan tidak boleh diakses.
+        $this->get('/reports/logs')->assertForbidden();
+        $this->get('/reports/monthly')->assertForbidden();
+        $this->get('/reports/monthly/export?target=teacher&format=pdf')->assertForbidden();
+        $this->get('/teaching-schedules')->assertForbidden();
         $this->get('/students')->assertForbidden();
         $this->post('/students', [
             'nisn' => '9988776655',
@@ -62,65 +79,124 @@ class RbacAndReportsTest extends TestCase
             'name' => 'Kelas Ditolak',
             'level' => 7,
         ])->assertForbidden();
-        $this->get('/reports/logs')->assertForbidden();
         $this->get('/cards')->assertForbidden();
         $this->get('/cards/export-pdf?target=student')->assertForbidden();
-
-        $this->get('/teaching-schedules')->assertOk();
-        $this->get('/teaching-schedules/recap')->assertOk();
-        $this->get('/reports/daily')->assertOk();
-        $this->get('/reports/daily?target=teacher')->assertOk();
-        $this->get('/reports/monthly')->assertOk();
-        $this->get('/reports/monthly/export?target=teacher&format=pdf')->assertOk();
-
-        // Pengaturan sistem tetap hanya untuk Super Admin.
         $this->get('/settings/school')->assertForbidden();
         $this->get('/settings/users')->assertForbidden();
         $this->get('/academic-years')->assertForbidden();
         $this->get('/attendance-rules')->assertForbidden();
         $this->get('/holidays')->assertForbidden();
-        $this->get('/kiosk')->assertOk();
+    }
 
-        $setting = SchoolSetting::current();
-        $today = CarbonImmutable::now($setting->timezone ?: 'Asia/Jakarta')->toDateString();
-        $yesterday = CarbonImmutable::now($setting->timezone ?: 'Asia/Jakarta')->subDay()->toDateString();
+    public function test_piket_can_manage_teacher_and_student_attendance_actions(): void
+    {
+        $this->actingAs($this->piket);
+
         $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
+        $student = Student::query()->where('is_active', true)->firstOrFail();
 
-        // Piket cannot submit past-date manual attendance or past-date generate-absent
+        // Petugas piket dapat menginput ketidakhadiran guru dan siswa seperti admin.
         $this->post('/attendances/manual', [
-            'date' => $yesterday,
+            'date' => '2026-08-05',
             'attendable_type' => 'teacher',
             'attendable_id' => $teacher->id,
-            'status' => 'dinas',
-        ])->assertForbidden();
-
-        $this->post('/attendances/generate-absent', [
-            'date' => $yesterday,
-        ])->assertForbidden();
-
-        // Piket CAN submit today's manual attendance (e.g. dinas for teacher) and today's generate-absent
-        Attendance::query()->whereDate('date', $today)->where('attendable_type', 'teacher')->where('attendable_id', $teacher->id)->delete();
-
+            'status' => 'izin',
+            'notes' => 'Izin guru dari piket',
+        ])->assertRedirect()->assertSessionHas('success');
         $this->post('/attendances/manual', [
-            'date' => $today,
-            'attendable_type' => 'teacher',
-            'attendable_id' => $teacher->id,
-            'status' => 'dinas',
-            'notes' => 'Rapat dinas Kemenag',
-        ])->assertRedirect();
+            'date' => '2026-08-05',
+            'attendable_type' => 'student',
+            'attendable_id' => $student->id,
+            'status' => 'sakit',
+            'notes' => 'Sakit dari piket',
+        ])->assertRedirect()->assertSessionHas('success');
 
-        $this->assertDatabaseHas('attendances', [
-            'date' => $today,
-            'attendable_type' => 'teacher',
-            'attendable_id' => $teacher->id,
-            'status' => 'dinas',
+        $teacherAttendance = Attendance::query()
+            ->where('date', '2026-08-05')
+            ->where('attendable_type', 'teacher')
+            ->where('attendable_id', $teacher->id)
+            ->firstOrFail();
+        $studentAttendance = Attendance::query()
+            ->where('date', '2026-08-05')
+            ->where('attendable_type', 'student')
+            ->where('attendable_id', $student->id)
+            ->firstOrFail();
+
+        $this->assertSame('izin', $teacherAttendance->status);
+        $this->assertSame($this->piket->id, (int) $teacherAttendance->recorded_by);
+        $this->assertDatabaseHas('attendance_logs', [
+            'attendance_id' => $teacherAttendance->id,
+            'actor_id' => $this->piket->id,
+            'action' => 'manual_create',
+        ]);
+        $this->assertSame('sakit', $studentAttendance->status);
+        $this->assertSame($this->piket->id, (int) $studentAttendance->recorded_by);
+        $this->assertDatabaseHas('attendance_logs', [
+            'attendance_id' => $studentAttendance->id,
+            'actor_id' => $this->piket->id,
+            'action' => 'manual_create',
         ]);
 
-        $this->mock(TeachingScheduleService::class)
-            ->shouldReceive('scheduledTeacherIds')
-            ->andReturn([]);
+        // Petugas piket dapat mengoreksi status, jam, dan catatan kehadiran.
+        $this->put("/attendances/{$teacherAttendance->id}", [
+            'status' => 'dinas',
+            'check_in' => null,
+            'check_out' => null,
+            'notes' => 'Rapat dinas dari piket',
+            'reason' => 'Koreksi piket guru',
+        ])->assertRedirect()->assertSessionHas('success');
+        $this->put("/attendances/{$studentAttendance->id}", [
+            'status' => 'izin',
+            'check_in' => null,
+            'check_out' => null,
+            'notes' => 'Izin keluarga dari piket',
+            'reason' => 'Koreksi piket siswa',
+        ])->assertRedirect()->assertSessionHas('success');
 
-        $this->post('/attendances/generate-absent', ['date' => $today])->assertRedirect();
+        $teacherAttendance->refresh();
+        $studentAttendance->refresh();
+        $this->assertSame('dinas', $teacherAttendance->status);
+        $this->assertNull($teacherAttendance->check_in);
+        $this->assertSame('Rapat dinas dari piket', $teacherAttendance->notes);
+        $this->assertSame($this->piket->id, (int) $teacherAttendance->updated_by);
+        $this->assertDatabaseHas('attendance_logs', [
+            'attendance_id' => $teacherAttendance->id,
+            'actor_id' => $this->piket->id,
+            'action' => 'admin_correction',
+            'reason' => 'Koreksi piket guru',
+        ]);
+        $this->assertSame('izin', $studentAttendance->status);
+        $this->assertSame('Izin keluarga dari piket', $studentAttendance->notes);
+        $this->assertSame($this->piket->id, (int) $studentAttendance->updated_by);
+        $this->assertDatabaseHas('attendance_logs', [
+            'attendance_id' => $studentAttendance->id,
+            'actor_id' => $this->piket->id,
+            'action' => 'admin_correction',
+            'reason' => 'Koreksi piket siswa',
+        ]);
+
+        // Edit catatan saja tetap didukung untuk Petugas Piket.
+        $this->patch("/attendances/{$teacherAttendance->id}/notes", [
+            'notes' => 'Catatan guru diperbarui piket',
+        ])->assertRedirect()->assertSessionHas('success');
+        $this->assertSame('Catatan guru diperbarui piket', $teacherAttendance->fresh()->notes);
+        $this->assertDatabaseHas('attendance_logs', [
+            'attendance_id' => $teacherAttendance->id,
+            'actor_id' => $this->piket->id,
+            'action' => 'admin_correction',
+            'reason' => 'Edit catatan kehadiran',
+        ]);
+
+        // Catatan wajib tetap divalidasi untuk status Sakit/Izin/Dinas.
+        $this->put("/attendances/{$studentAttendance->id}", [
+            'status' => 'sakit',
+            'notes' => '',
+            'reason' => 'Uji validasi catatan',
+        ])->assertSessionHasErrors('notes');
+        $this->assertSame('izin', $studentAttendance->fresh()->status);
+
+        // Penutupan alpa otomatis tetap khusus Super Admin.
+        $this->post('/attendances/generate-absent', ['date' => '2026-08-05'])->assertForbidden();
     }
 
     public function test_wali_kelas_is_strictly_scoped_to_homeroom_class_including_cards(): void
@@ -266,6 +342,50 @@ class RbacAndReportsTest extends TestCase
         Storage::disk('public')->assertExists($setting->logo_path);
     }
 
+    public function test_admin_can_create_holiday_range_and_services_skip_every_date_in_range(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->post('/holidays', [
+            'date' => '2026-08-24',
+            'end_date' => '2026-08-26',
+            'name' => 'Libur Khusus',
+            'description' => 'Uji rentang hari libur',
+            'is_national' => false,
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertDatabaseHas('holidays', [
+            'date' => '2026-08-24',
+            'end_date' => '2026-08-26',
+            'name' => 'Libur Khusus',
+        ]);
+
+        // Rentang yang beririsan dengan hari libur lain ditolak.
+        $this->post('/holidays', [
+            'date' => '2026-08-26',
+            'end_date' => '2026-08-28',
+            'name' => 'Hari Libur Bentrok',
+        ])->assertSessionHasErrors('date');
+        $this->assertDatabaseMissing('holidays', ['name' => 'Hari Libur Bentrok']);
+
+        // Tanggal berakhir tidak boleh sebelum tanggal mulai.
+        $this->post('/holidays', [
+            'date' => '2026-09-10',
+            'end_date' => '2026-09-09',
+            'name' => 'Tanggal Terbalik',
+        ])->assertSessionHasErrors('end_date');
+
+        $alpa = app(GenerateAlpaService::class)->generateForDate('2026-08-25', $this->admin->id);
+        $this->assertTrue($alpa['skipped']);
+        $this->assertSame(0, $alpa['createdCount']);
+
+        $monthHolidays = \App\Support\ReportFormatter::monthHolidayDates(CarbonImmutable::parse('2026-08-01'));
+        $this->assertTrue($monthHolidays['2026-08-24'] ?? false);
+        $this->assertTrue($monthHolidays['2026-08-25'] ?? false);
+        $this->assertTrue($monthHolidays['2026-08-26'] ?? false);
+        $this->assertArrayNotHasKey('2026-08-27', $monthHolidays);
+    }
+
     public function test_generate_alpa_service_skips_holidays_and_weekends_and_creates_auto_alpa(): void
     {
         $allActiveTeacherIds = Teacher::query()
@@ -343,6 +463,204 @@ class RbacAndReportsTest extends TestCase
         $this->assertSame(0, Attendance::query()->whereDate('date', '2026-08-12')->count());
     }
 
+    public function test_daily_teacher_report_and_export_show_tidak_ada_jadwal_without_teaching_schedule(): void
+    {
+        $this->actingAs($this->admin);
+
+        $teachers = Teacher::query()->where('is_active', true)->orderBy('id')->get();
+        $scheduledTeacher = $teachers[0];
+        $unscheduledTeacherWithAttendance = $teachers[1];
+        $unscheduledTeacherWithoutAttendance = $teachers[2];
+
+        // Rabu, 12 Agustus 2026
+        TeachingSchedule::create([
+            'teacher_id' => $scheduledTeacher->id,
+            'day_of_week' => 3,
+            'mapel' => 'Matematika',
+            'kelas' => 'VII-A',
+            'jam_ke' => 'Jam ke-1',
+        ]);
+
+        Attendance::create([
+            'date' => '2026-08-12',
+            'attendable_type' => 'teacher',
+            'attendable_id' => $unscheduledTeacherWithAttendance->id,
+            'status' => 'hadir',
+            'check_in' => '06:50:00',
+            'recorded_by' => $this->admin->id,
+        ]);
+
+        $this->get('/reports/daily?target=teacher&date=2026-08-12')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('ReportsPage')
+                ->where('filters.date', '2026-08-12')
+                ->where('filters.target', 'teacher')
+                ->where('scheduledTeacherIds', [(int) $scheduledTeacher->id])
+            );
+
+        $response = $this->get('/reports/export?type=daily&target=teacher&date=2026-08-12&format=xlsx');
+        $response->assertOk();
+
+        $path = tempnam(sys_get_temp_dir(), 'daily-teacher').'.xlsx';
+        file_put_contents($path, $response->streamedContent());
+
+        $rows = [];
+        $reader = new Reader;
+        $reader->open($path);
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                $rows[] = $row->toArray();
+            }
+        }
+        $reader->close();
+        @unlink($path);
+
+        $statuses = [];
+        foreach ($rows as $row) {
+            if (count($row) >= 7 && is_numeric($row[0] ?? null)) {
+                $statuses[(string) $row[1]] = (string) $row[5];
+            }
+        }
+
+        $this->assertSame('Belum Absen', $statuses[$scheduledTeacher->name] ?? null);
+        $this->assertSame('Hadir', $statuses[$unscheduledTeacherWithAttendance->name] ?? null);
+        $this->assertSame('Tidak Ada Jadwal', $statuses[$unscheduledTeacherWithoutAttendance->name] ?? null);
+
+        $flat = implode("\n", array_map(fn ($row) => implode(' | ', array_map('strval', $row)), $rows));
+        $this->assertStringContainsString('Tidak Ada Jadwal: 2', $flat);
+        $this->assertStringContainsString('Belum Absen: 1', $flat);
+    }
+
+    public function test_daily_report_marks_holidays_and_non_operational_days_as_libur(): void
+    {
+        $this->actingAs($this->admin);
+
+        $teachers = Teacher::query()->where('is_active', true)->orderBy('id')->get();
+        $scheduledTeacher = $teachers[0];
+
+        // Senin, 17 Agustus 2026: libur nasional; guru tetap punya jadwal mengajar.
+        TeachingSchedule::create([
+            'teacher_id' => $scheduledTeacher->id,
+            'day_of_week' => 1,
+            'mapel' => 'Matematika',
+            'kelas' => 'VII-A',
+            'jam_ke' => 'Jam ke-1',
+        ]);
+
+        $this->get('/reports/daily?target=teacher&date=2026-08-17')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('ReportsPage')
+                ->where('isOffDay', true)
+                ->where('offDayName', 'Hari Kemerdekaan RI')
+                ->where('scheduledTeacherIds', [])
+            );
+
+        $teacherXlsx = $this->get('/reports/export?type=daily&target=teacher&date=2026-08-17&format=xlsx');
+        $teacherXlsx->assertOk();
+        $teacherPath = tempnam(sys_get_temp_dir(), 'libur-guru').'.xlsx';
+        file_put_contents($teacherPath, $teacherXlsx->streamedContent());
+        $teacherRows = [];
+        $reader = new Reader;
+        $reader->open($teacherPath);
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                $teacherRows[] = $row->toArray();
+            }
+        }
+        $reader->close();
+        @unlink($teacherPath);
+
+        $teacherStatuses = [];
+        foreach ($teacherRows as $row) {
+            if (count($row) >= 7 && is_numeric($row[0] ?? null)) {
+                $teacherStatuses[] = (string) $row[5];
+            }
+        }
+        $this->assertCount(4, $teacherStatuses);
+        $this->assertSame(array_fill(0, 4, 'Libur'), $teacherStatuses);
+        $teacherFlat = implode("\n", array_map(fn ($row) => implode(' | ', array_map('strval', $row)), $teacherRows));
+        $this->assertStringContainsString('Libur: 4', $teacherFlat);
+        $this->assertStringContainsString('Belum Absen: 0', $teacherFlat);
+        $this->assertStringContainsString('Tidak Ada Jadwal: 0', $teacherFlat);
+
+        // Rentang libur sekolah: Senin–Rabu, 24–26 Agustus 2026.
+        Holiday::create([
+            'date' => '2026-08-24',
+            'end_date' => '2026-08-26',
+            'name' => 'Libur Semester Ganjil',
+            'description' => 'Libur sekolah di tengah semester',
+            'is_national' => false,
+        ]);
+
+        $this->get('/reports/daily?target=student&date=2026-08-25')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('ReportsPage')
+                ->where('isOffDay', true)
+                ->where('offDayName', 'Libur Semester Ganjil')
+            );
+
+        $studentXlsx = $this->get('/reports/export?type=daily&target=student&date=2026-08-25&format=xlsx');
+        $studentXlsx->assertOk();
+        $studentPath = tempnam(sys_get_temp_dir(), 'libur-siswa').'.xlsx';
+        file_put_contents($studentPath, $studentXlsx->streamedContent());
+        $studentRows = [];
+        $reader = new Reader;
+        $reader->open($studentPath);
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                $studentRows[] = $row->toArray();
+            }
+        }
+        $reader->close();
+        @unlink($studentPath);
+
+        $studentStatuses = [];
+        foreach ($studentRows as $row) {
+            if (count($row) >= 9 && is_numeric($row[0] ?? null)) {
+                $studentStatuses[] = (string) $row[7];
+            }
+        }
+        $this->assertCount(8, $studentStatuses);
+        $this->assertSame(array_fill(0, 8, 'Libur'), $studentStatuses);
+        $studentFlat = implode("\n", array_map(fn ($row) => implode(' | ', array_map('strval', $row)), $studentRows));
+        $this->assertStringContainsString('Libur: 8', $studentFlat);
+
+        // Minggu, 23 Agustus 2026: hari non-operasional (bukan hari sekolah).
+        $this->get('/reports/daily?target=teacher&date=2026-08-23')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('ReportsPage')
+                ->where('isOffDay', true)
+                ->where('offDayName', null)
+            );
+    }
+
+    public function test_guru_portal_marks_today_as_libur_on_holiday(): void
+    {
+        $today = CarbonImmutable::now('Asia/Jakarta')->toDateString();
+        Holiday::query()->delete();
+        Holiday::create([
+            'date' => $today,
+            'end_date' => $today,
+            'name' => 'Libur Uji Portal Guru',
+            'description' => 'Uji status libur portal guru',
+            'is_national' => false,
+        ]);
+
+        $guru = User::query()->where('role', 'guru')->firstOrFail();
+        $this->actingAs($guru)
+            ->get('/guru')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('GuruPage')
+                ->where('isTodayOff', true)
+                ->where('todayHolidayName', 'Libur Uji Portal Guru')
+            );
+    }
+
     public function test_admin_can_update_notes_and_absence_statuses_require_notes(): void
     {
         $this->actingAs($this->admin);
@@ -374,10 +692,6 @@ class RbacAndReportsTest extends TestCase
             'action' => 'admin_correction',
             'reason' => 'Edit catatan kehadiran',
         ]);
-
-        $this->actingAs($this->piket)
-            ->patch("/attendances/{$attendance->id}/notes", ['notes' => 'Tidak boleh'])
-            ->assertForbidden();
     }
 
     public function test_admin_correction_creates_audit_log_and_exports_work(): void
@@ -482,15 +796,22 @@ class RbacAndReportsTest extends TestCase
             'name' => 'Guru Uji Baru',
             'position' => 'Guru IPA',
             'phone' => '',
+            'role' => 'guru',
+            'password' => 'secret123',
         ])->assertRedirect()->assertSessionHas('success');
 
         $teacher = Teacher::query()->where('name', 'Guru Uji Baru')->firstOrFail();
+        $linkedUser = User::query()->where('teacher_id', $teacher->id)->firstOrFail();
+        $this->assertSame('199901012026011001', $linkedUser->username);
+        $this->assertSame($teacher->name, $linkedUser->name);
+        $this->assertSame('guru', $linkedUser->role);
 
         $this->put("/teachers/{$teacher->id}", [
             'nip' => '199901012026011001',
             'name' => 'Guru Uji Diubah',
             'position' => 'Guru Matematika',
             'phone' => '08123456789',
+            'role' => 'wali_kelas',
         ])->assertRedirect()->assertSessionHas('success');
 
         $this->assertDatabaseHas('teachers', [
@@ -498,6 +819,9 @@ class RbacAndReportsTest extends TestCase
             'name' => 'Guru Uji Diubah',
             'position' => 'Guru Matematika',
         ]);
+        $linkedUser->refresh();
+        $this->assertSame('Guru Uji Diubah', $linkedUser->name);
+        $this->assertSame('wali_kelas', $linkedUser->role);
 
         $this->post('/students', [
             'nisn' => '0199998888',
@@ -557,7 +881,7 @@ class RbacAndReportsTest extends TestCase
         $this->assertStringContainsString('application/pdf', (string) $pdf->headers->get('Content-Type'));
     }
 
-    public function test_admin_can_create_guru_account_linked_to_teacher(): void
+    public function test_admin_manages_guru_accounts_from_data_guru_instead_of_settings(): void
     {
         $this->actingAs($this->admin);
         $linkedTeacherIds = User::query()->whereNotNull('teacher_id')->pluck('teacher_id')->all();
@@ -565,46 +889,102 @@ class RbacAndReportsTest extends TestCase
             ->where('is_active', true)
             ->whereNotIn('id', $linkedTeacherIds)
             ->firstOrFail();
+        $expectedUsername = trim((string) ($teacher->nip ?: $teacher->nuptk));
 
+        // Tab akun di Pengaturan hanya untuk Admin/Piket; akun guru ditolak.
         $this->post('/users', [
             'name' => 'Akun Guru Tanpa Link',
             'username' => '50205216100099',
             'role' => 'guru',
             'password' => 'secret123',
-        ])->assertSessionHasErrors('teacher_id');
-
+        ])->assertSessionHasErrors('role');
         $this->post('/users', [
-            'name' => 'Nama Manual Diabaikan',
+            'name' => 'Akun Wali Kelas',
             'username' => '50205216100098',
-            'role' => 'guru',
-            'teacher_id' => $teacher->id,
+            'role' => 'wali_kelas',
             'password' => 'secret123',
+        ])->assertSessionHasErrors('role');
+        $this->assertDatabaseMissing('users', ['username' => '50205216100099']);
+
+        // Guru lama tanpa akun dapat dibuatkan akun dari Data Guru.
+        $this->post("/teachers/{$teacher->id}/account", [
+            'role' => 'guru',
+            'password' => 'secret123',
+            'kiosk_pin' => '5678',
         ])->assertRedirect()->assertSessionHas('success');
 
-        // Nama & username akun guru otomatis mengikuti data guru (nama + PegID/NUPTK).
-        $expectedUsername = trim((string) ($teacher->nip ?: $teacher->nuptk));
-        $this->assertDatabaseHas('users', [
-            'username' => $expectedUsername,
-            'name' => $teacher->name,
-            'role' => 'guru',
-            'teacher_id' => $teacher->id,
-        ]);
+        $account = User::query()->where('teacher_id', $teacher->id)->firstOrFail();
+        $this->assertSame($expectedUsername, $account->username);
+        $this->assertSame($teacher->name, $account->name);
+        $this->assertSame('guru', $account->role);
+        $this->assertTrue(Hash::check('secret123', $account->password));
+        $this->assertTrue(Hash::check('5678', (string) $account->kiosk_pin_hash));
 
-        // Guru yang sama tidak dapat dihubungkan ke akun kedua.
-        $this->post('/users', [
-            'username' => '50205216100097',
-            'role' => 'guru',
-            'teacher_id' => $teacher->id,
+        // Guru yang sama tidak dapat dibuatkan akun kedua.
+        $this->post("/teachers/{$teacher->id}/account", [
+            'role' => 'wali_kelas',
             'password' => 'secret123',
-        ])->assertSessionHasErrors('teacher_id');
+        ])->assertSessionHasErrors('username');
 
-        // Halaman Pengaturan mengirim daftar guru dari Data Master untuk form akun.
+        // Daftar akun di Pengaturan hanya memuat Admin/Piket.
         $this->get('/settings/users')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('SettingsPage')
-                ->where('teachers', fn ($teachers) => collect($teachers)->contains('id', $teacher->id))
+                ->where('users', fn ($users): bool => collect($users)->every(
+                    fn ($user): bool => in_array($user['role'], ['admin', 'piket'], true)
+                ))
             );
+
+        // Edit dari Data Guru menyinkronkan nama, username, peran, sandi, dan PIN.
+        $newTeacher = Teacher::query()
+            ->where('is_active', true)
+            ->whereNotIn('id', array_merge($linkedTeacherIds, [$teacher->id]))
+            ->firstOrFail();
+        $this->post('/teachers', [
+            'nip' => '199901012026011066',
+            'name' => 'Guru Akun Baru',
+            'position' => 'Guru IPA',
+            'phone' => '',
+            'role' => 'guru',
+            'password' => 'rahasia123',
+            'kiosk_pin' => '1234',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $created = Teacher::query()->where('nip', '199901012026011066')->firstOrFail();
+        $createdAccount = User::query()->where('teacher_id', $created->id)->firstOrFail();
+        $this->assertSame('199901012026011066', $createdAccount->username);
+        $this->assertTrue(Hash::check('1234', (string) $createdAccount->kiosk_pin_hash));
+
+        $this->put("/teachers/{$created->id}", [
+            'nip' => '199901012026011067',
+            'name' => 'Guru Akun Diperbarui',
+            'position' => 'Guru Matematika',
+            'phone' => '',
+            'role' => 'wali_kelas',
+            'password' => 'rahasia456',
+            'kiosk_pin' => '4321',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $createdAccount->refresh();
+        $this->assertSame('199901012026011067', $createdAccount->username);
+        $this->assertSame('Guru Akun Diperbarui', $createdAccount->name);
+        $this->assertSame('wali_kelas', $createdAccount->role);
+        $this->assertTrue(Hash::check('rahasia456', $createdAccount->password));
+        $this->assertTrue(Hash::check('4321', (string) $createdAccount->kiosk_pin_hash));
+
+        // Hapus guru juga menghapus akun tertautnya.
+        $this->delete("/teachers/{$created->id}")->assertRedirect()->assertSessionHas('success');
+        $this->assertDatabaseMissing('users', ['id' => $createdAccount->id]);
+
+        // Guru dengan PegID/NUPTK duplikat ditolak sebagai nama pengguna.
+        $this->post('/teachers', [
+            'nip' => $newTeacher->nip,
+            'name' => 'Duplikat',
+            'position' => 'Guru IPA',
+            'role' => 'guru',
+            'password' => 'secret123',
+        ])->assertSessionHasErrors('nip');
     }
 
     public function test_admin_can_delete_teacher_and_student_without_attendance_history(): void
@@ -738,6 +1118,8 @@ class RbacAndReportsTest extends TestCase
             'position' => 'Guru Matematika',
             'additional_tasks' => ['Waka Kurikulum', '  Guru   Piket ', 'waka kurikulum', 'Tim Kurikulum'],
             'phone' => '',
+            'role' => 'guru',
+            'password' => 'secret123',
         ])->assertRedirect()->assertSessionHas('success');
 
         $teacher = Teacher::query()->where('nip', '199901012026011099')->firstOrFail();
@@ -794,6 +1176,8 @@ class RbacAndReportsTest extends TestCase
             'name' => 'Guru Validasi',
             'position' => 'Guru Matematika',
             'additional_tasks' => [['bukan', 'teks']],
+            'role' => 'guru',
+            'password' => 'secret123',
         ])->assertSessionHasErrors('additional_tasks.0');
 
         $this->post('/teachers', [
@@ -804,6 +1188,8 @@ class RbacAndReportsTest extends TestCase
                 fn (int $i): string => "Tugas {$i}",
                 range(1, Teacher::MAX_ADDITIONAL_TASKS + 1),
             ),
+            'role' => 'guru',
+            'password' => 'secret123',
         ])->assertSessionHasErrors('additional_tasks');
     }
 

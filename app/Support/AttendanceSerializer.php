@@ -46,9 +46,9 @@ class AttendanceSerializer
     }
 
     /** @return array<string, mixed> */
-    public static function teacher(Teacher $teacher, bool $includeQrToken = true): array
+    public static function teacher(Teacher $teacher, bool $includeQrToken = true, bool $includeAccount = false): array
     {
-        return [
+        $data = [
             'id' => (int) $teacher->id,
             'nip' => $teacher->nip ?? '',
             'nuptk' => $teacher->nuptk ?? '',
@@ -59,6 +59,19 @@ class AttendanceSerializer
             'qrToken' => $includeQrToken ? $teacher->qr_token : '',
             'isActive' => (bool) $teacher->is_active,
         ];
+
+        if ($includeAccount) {
+            $account = $teacher->relationLoaded('user') ? $teacher->user : null;
+            $data['account'] = $account ? [
+                'userId' => (int) $account->id,
+                'username' => $account->username,
+                'role' => $account->role,
+                'hasKioskPin' => (bool) $account->kiosk_pin_hash,
+                'isActive' => (bool) $account->is_active,
+            ] : null;
+        }
+
+        return $data;
     }
 
     /** @return array<string, mixed> */
@@ -111,6 +124,7 @@ class AttendanceSerializer
         return [
             'id' => (int) $holiday->id,
             'date' => $holiday->date?->format('Y-m-d') ?? '',
+            'endDate' => $holiday->end_date?->format('Y-m-d') ?? $holiday->date?->format('Y-m-d') ?? '',
             'name' => $holiday->name,
             'description' => $holiday->description ?? '',
             'isNational' => (bool) $holiday->is_national,

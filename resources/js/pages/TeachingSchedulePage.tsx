@@ -389,6 +389,7 @@ export default function TeachingSchedulePage() {
   return (
     <>
       <Head title="Jadwal Mengajar" />
+      <style>{`@page { size: A4 landscape; margin: 10mm; }`}</style>
 
       <div className="report-page">
         <PrintReportHeader
@@ -444,7 +445,7 @@ export default function TeachingSchedulePage() {
             </Link>
             <button type="button" className="btn btn-primary" onClick={() => openCreate()}>
               <Plus size={18} aria-hidden="true" />
-              <span>Tambah Jadwal</span>
+              <span>Tambah</span>
             </button>
           </div>
         </div>

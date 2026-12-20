@@ -35,6 +35,7 @@ class HandleInertiaRequests extends Middleware
                     'role' => $user->role,
                     'isActive' => (bool) $user->is_active,
                     'homeroomClassIds' => $user->activeHomeroomClassIds(),
+                    'isWakaKurikulum' => $user->isWakaKurikulum(),
                 ] : null,
             ],
             'schoolSetting' => $setting ? [

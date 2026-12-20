@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Attendance;
+use App\Models\Holiday;
 use App\Models\SchoolSetting;
 use App\Models\Teacher;
 use App\Models\TeacherPicketSchedule;
@@ -69,6 +70,9 @@ class GuruPortalController extends Controller
         $timezone = $setting->timezone ?: 'Asia/Jakarta';
         $now = CarbonImmutable::now($timezone);
         $today = $now->toDateString();
+        $todayHoliday = Holiday::query()->activeOn($today)->first();
+        $operationalDays = array_map('intval', $setting->operational_days ?? [1, 2, 3, 4, 5]);
+        $isTodayOff = $todayHoliday !== null || ! in_array($now->dayOfWeekIso, $operationalDays, true);
 
         $selectedMonth = $this->sanitizeMonth((string) $request->query('month', ''), $now->format('Y-m'));
 
@@ -118,6 +122,8 @@ class GuruPortalController extends Controller
             'teachingSchedules' => $teachingSchedules,
             'picketSchedules' => $picketSchedules,
             'today' => $today,
+            'isTodayOff' => $isTodayOff,
+            'todayHolidayName' => $todayHoliday?->name,
             'teacher' => AttendanceSerializer::teacher($teacher, includeQrToken: false),
             'filters' => [
                 'month' => $selectedMonth,

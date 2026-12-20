@@ -55,6 +55,7 @@ function useNavModel() {
   const isAdmin = currentUser.role === 'admin';
   const isPiket = currentUser.role === 'piket';
   const isManager = isAdmin || isPiket;
+  const isWakaKurikulum = Boolean(currentUser.isWakaKurikulum) && !isAdmin;
 
   const reportSubItems: SubNavItem[] =
     isManager
@@ -62,7 +63,7 @@ function useNavModel() {
           {
             id: 'reports-teacher',
             href: '/reports/daily?target=teacher',
-            label: 'Laporan Guru',
+            label: 'Riwayat Guru',
             icon: <ChalkboardTeacher size={18} className="icon-blue" aria-hidden="true" />,
             isActive: (path, target) =>
               path.startsWith('/reports') &&
@@ -73,7 +74,7 @@ function useNavModel() {
           {
             id: 'reports-student',
             href: '/reports/daily?target=student',
-            label: 'Laporan Siswa',
+            label: 'Riwayat Siswa',
             icon: <Student size={18} className="icon-green" aria-hidden="true" />,
             isActive: (path, target) =>
               path.startsWith('/reports') &&
@@ -81,15 +82,15 @@ function useNavModel() {
               path !== '/reports/monthly' &&
               target !== 'teacher',
           },
-          {
-            id: 'reports-monthly',
-            href: '/reports/monthly',
-            label: 'Rekap Bulanan',
-            icon: <CalendarDots size={18} className="icon-orange" aria-hidden="true" />,
-            isActive: (path) => path === '/reports/monthly',
-          },
           ...(isAdmin
             ? [
+                {
+                  id: 'reports-monthly',
+                  href: '/reports/monthly',
+                  label: 'Rekap Bulanan',
+                  icon: <CalendarDots size={18} className="icon-orange" aria-hidden="true" />,
+                  isActive: (path: string) => path === '/reports/monthly',
+                },
                 {
                   id: 'reports-logs',
                   href: '/reports/logs',
@@ -105,7 +106,7 @@ function useNavModel() {
             {
               id: 'reports-daily-wali',
               href: '/reports/daily',
-              label: 'Laporan Harian',
+              label: 'Riwayat Harian',
               icon: <FileText size={18} className="icon-blue" aria-hidden="true" />,
               isActive: (path) => path === '/reports/daily' || path === '/reports',
             },
@@ -127,12 +128,28 @@ function useNavModel() {
     isActive: (path) => path.startsWith('/teaching-schedules'),
   };
 
+  const scheduleRecapSubItem: SubNavItem = {
+    id: 'master-schedule-recap',
+    href: '/teaching-schedules/recap',
+    label: 'Rekap Jadwal Mengajar',
+    icon: <ChartBar size={18} className="icon-pink" aria-hidden="true" />,
+    isActive: (path) => path === '/teaching-schedules/recap',
+  };
+
   const picketSubItem: SubNavItem = {
     id: 'master-pickets',
     href: '/picket-schedules',
     label: 'Jadwal Piket',
     icon: <CalendarDots size={18} className="icon-teal" aria-hidden="true" />,
     isActive: (path) => path.startsWith('/picket-schedules'),
+  };
+
+  const teachersSubItem: SubNavItem = {
+    id: 'master-teachers',
+    href: '/teachers',
+    label: 'Data Guru',
+    icon: <ChalkboardTeacher size={18} className="icon-teal" aria-hidden="true" />,
+    isActive: (path) => path.startsWith('/teachers'),
   };
 
   const masterSubItems: SubNavItem[] = isAdmin
@@ -144,13 +161,7 @@ function useNavModel() {
           icon: <Student size={18} className="icon-cyan" aria-hidden="true" />,
           isActive: (path) => path.startsWith('/students'),
         },
-        {
-          id: 'master-teachers',
-          href: '/teachers',
-          label: 'Data Guru',
-          icon: <ChalkboardTeacher size={18} className="icon-teal" aria-hidden="true" />,
-          isActive: (path) => path.startsWith('/teachers'),
-        },
+        teachersSubItem,
         {
           id: 'master-classes',
           href: '/classes',
@@ -162,8 +173,10 @@ function useNavModel() {
         picketSubItem,
       ]
     : isPiket
-      ? [scheduleSubItem, picketSubItem]
-      : [];
+      ? [scheduleRecapSubItem, picketSubItem]
+      : isWakaKurikulum
+        ? [teachersSubItem, scheduleSubItem, picketSubItem]
+        : [];
 
   const allNavItems: NavItem[] = [
     {
@@ -197,7 +210,7 @@ function useNavModel() {
       id: 'reports',
       href: '/reports/daily',
       matchPrefix: ['/reports'],
-      label: currentUser.role === 'wali_kelas' ? 'Laporan & RDM' : 'Laporan',
+      label: currentUser.role === 'wali_kelas' ? 'Riwayat & RDM' : 'Riwayat',
       icon: <FileText size={18} className="icon-green" aria-hidden="true" />,
       visible: isManager || currentUser.role === 'wali_kelas',
       section: currentUser.role === 'wali_kelas' ? 'Perwalian' : 'Manajemen',
@@ -205,11 +218,15 @@ function useNavModel() {
     },
     {
       id: 'master',
-      href: isAdmin ? '/students' : '/teaching-schedules',
-      matchPrefix: isAdmin ? ['/students', '/teachers', '/classes', '/teaching-schedules', '/picket-schedules'] : ['/teaching-schedules', '/picket-schedules'],
+      href: isAdmin ? '/students' : isPiket ? '/teaching-schedules/recap' : '/teachers',
+      matchPrefix: isAdmin
+        ? ['/students', '/teachers', '/classes', '/teaching-schedules', '/picket-schedules']
+        : isPiket
+          ? ['/teaching-schedules/recap', '/picket-schedules']
+          : ['/teachers', '/teaching-schedules', '/picket-schedules'],
       label: 'Data Master',
       icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,
-      visible: isManager,
+      visible: isManager || isWakaKurikulum,
       section: 'Manajemen',
       children: masterSubItems,
     },

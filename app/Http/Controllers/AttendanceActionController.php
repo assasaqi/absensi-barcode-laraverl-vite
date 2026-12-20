@@ -21,8 +21,6 @@ class AttendanceActionController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $setting = SchoolSetting::current();
-        $today = CarbonImmutable::now($setting->timezone ?: 'Asia/Jakarta')->toDateString();
 
         $validated = $request->validate([
             'date' => ['required', 'date_format:Y-m-d'],
@@ -40,10 +38,6 @@ class AttendanceActionController extends Controller
             if (! in_array($validated['status'], ['sakit', 'izin'], true)) {
                 abort(403, 'Wali kelas hanya berwenang menginput status Sakit atau Izin.');
             }
-        }
-
-        if ($user->role === 'piket' && $validated['date'] !== $today) {
-            abort(403, 'Petugas piket hanya dapat menginput ketidakhadiran untuk hari berjalan.');
         }
 
         if ($validated['status'] === 'dinas' && $validated['attendable_type'] !== 'teacher') {
@@ -81,7 +75,7 @@ class AttendanceActionController extends Controller
             ->first();
 
         if ($existing) {
-            return back()->with('error', "{$entity->name} sudah memiliki catatan absensi ({$existing->status}) pada tanggal {$validated['date']}. Gunakan koreksi admin jika ingin mengubah.");
+            return back()->with('error', "{$entity->name} sudah memiliki catatan absensi ({$existing->status}) pada tanggal {$validated['date']}. Gunakan tombol edit untuk mengubah.");
         }
 
         DB::transaction(function () use ($validated, $user): void {

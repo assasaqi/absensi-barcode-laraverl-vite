@@ -42,6 +42,7 @@ export interface User {
   hasKioskPin?: boolean;
   isActive: boolean;
   homeroomClassIds?: number[];
+  isWakaKurikulum?: boolean;
 }
 
 export interface Classroom {
@@ -54,6 +55,14 @@ export interface Classroom {
   homeroomTeacherNip?: string | null;
 }
 
+export interface TeacherAccount {
+  userId: number;
+  username: string;
+  role: 'guru' | 'wali_kelas';
+  hasKioskPin: boolean;
+  isActive: boolean;
+}
+
 export interface Teacher {
   id: number;
   nip: string;
@@ -64,6 +73,7 @@ export interface Teacher {
   phone: string;
   qrToken: string;
   isActive: boolean;
+  account?: TeacherAccount | null;
 }
 
 export interface Student {
@@ -91,6 +101,7 @@ export interface AttendanceRule {
 export interface Holiday {
   id: number;
   date: string;
+  endDate: string;
   name: string;
   description?: string;
   isNational: boolean;

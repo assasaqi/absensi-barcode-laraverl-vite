@@ -14,7 +14,7 @@
             margin: 0;
         }
         .kop {
-            border-bottom: 2px solid #0b57d0;
+            border-bottom: 2px solid #2f5d18;
             padding-bottom: 8px;
             margin-bottom: 12px;
             display: table;
@@ -38,12 +38,12 @@
         .kop h1 {
             margin: 0;
             font-size: 15px;
-            color: #0b57d0;
+            color: #2f5d18;
         }
         .kop p {
             margin: 2px 0 0;
             font-size: 9.5px;
-            color: #444746;
+            color: #2a4718;
         }
         .meta {
             margin-bottom: 10px;
@@ -57,14 +57,31 @@
         }
         table.report-grid {
             width: 100%;
+            max-width: 100%;
             border-collapse: collapse;
+            border: 1px solid #000000;
+            table-layout: auto;
+        }
+        table.report-grid thead {
+            display: table-header-group;
+        }
+        table.report-grid tfoot {
+            display: table-footer-group;
+        }
+        table.report-grid tr {
+            page-break-inside: avoid;
+            page-break-after: auto;
         }
         table.report-grid th,
         table.report-grid td {
-            border: 1px solid #c4c7c5;
+            border: 1px solid #000000;
             padding: 4px 6px;
             text-align: left;
             vertical-align: middle;
+            box-sizing: border-box;
+            page-break-inside: avoid;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
         table.report-grid th {
             background-color: #f0f4f9;
@@ -98,6 +115,7 @@
         table.matrix-table td {
             padding: 3px 1px;
             text-align: center;
+            vertical-align: middle;
         }
         table.matrix-table th.col-left,
         table.matrix-table td.col-left {
@@ -120,7 +138,7 @@
             margin-top: 8px;
             padding: 5px 8px;
             background-color: #f0f4f9;
-            border: 1px solid #c4c7c5;
+            border: 1px solid #000000;
             font-size: 9px;
             font-weight: bold;
             color: #1f1f1f;
@@ -128,7 +146,7 @@
         .legend {
             margin-top: 7px;
             font-size: 8.5px;
-            color: #444746;
+            color: #2a4718;
         }
         .signature-row {
             margin-top: 22px;
@@ -237,7 +255,25 @@
             $rightMap = array_flip($page['rightCols'] ?? $rightCols ?? []);
             $offDayMap = array_flip($page['offDayCols'] ?? $offDayCols ?? []);
             $matrixMode = $pageMatrixMode;
-            $leftCount = $matrixMode ? (count($pageHeaders) > 0 && $pageHeaders[0] === 'No' ? 3 : 2) : 0;
+            $leftCount = 0;
+            if ($matrixMode) {
+                foreach ($pageHeaders as $header) {
+                    if (in_array((string) $header, ['No', 'Nama', 'NISN', 'Jabatan', 'Kelas'], true)) {
+                        $leftCount++;
+                        continue;
+                    }
+                    break;
+                }
+            }
+            $dayColCount = 0;
+            if ($matrixMode) {
+                foreach ($pageHeaders as $header) {
+                    if (ctype_digit((string) $header)) {
+                        $dayColCount++;
+                    }
+                }
+            }
+            $matrixSummaryStart = $leftCount + $dayColCount;
             $lastIdx = count($pageHeaders) - 1;
         @endphp
 
@@ -250,7 +286,9 @@
                 @endif
                 <div class="kop-text">
                     <h1>{{ $setting->name }}</h1>
-                    <p>{{ $setting->address ?: 'NPSN: ' . $setting->npsn }} | NPSN: {{ $setting->npsn }}</p>
+                    <p>
+                        {{ $setting->address ?: ($setting->npsn ? 'NPSN: ' . $setting->npsn : '-') }}@if ($setting->address && $setting->npsn) | NPSN: {{ $setting->npsn }}@endif
+                    </p>
                 </div>
             </div>
 
@@ -297,6 +335,8 @@
                                     $cellClass = (($pageHeaders[$idx] ?? '') === 'No') ? 'col-center' : 'col-left';
                                 } elseif ($idx === $lastIdx) {
                                     $cellClass = 'col-right';
+                                } elseif ($idx >= $matrixSummaryStart) {
+                                    $cellClass = 'col-center';
                                 } elseif (in_array((string) $cell, ['H', 'T', 'S', 'I', 'D', 'A', 'L'], true)) {
                                     $cellClass = 'code-' . $cell;
                                 }
@@ -326,6 +366,8 @@
                                     $footClass = 'col-left';
                                 } elseif ($idx === $lastIdx) {
                                     $footClass = 'col-right';
+                                } elseif ($idx >= $matrixSummaryStart) {
+                                    $footClass = 'col-center';
                                 }
                             } elseif ($idx === 1) {
                                 $footClass = '';

@@ -25,38 +25,49 @@ class TeachingScheduleTest extends TestCase
         $this->admin = User::query()->where('role', 'admin')->firstOrFail();
     }
 
-    public function test_admin_and_piket_can_access_teaching_schedule_menu_while_other_roles_are_forbidden(): void
+    public function test_admin_can_access_teaching_schedule_menu_and_recap_while_piket_only_gets_recap(): void
     {
         $piket = User::query()->where('role', 'piket')->firstOrFail();
 
-        foreach ([$this->admin, $piket] as $user) {
-            $this->actingAs($user)
-                ->get('/teaching-schedules')
-                ->assertOk()
-                ->assertInertia(fn (Assert $page) => $page
-                    ->component('TeachingSchedulePage')
-                    ->has('schedules', 0)
-                    ->has('teachers', 5)
-                    ->has('classes', 2));
+        $this->actingAs($this->admin)
+            ->get('/teaching-schedules')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('TeachingSchedulePage')
+                ->has('schedules', 0)
+                ->has('teachers', 5)
+                ->has('classes', 2));
 
-            $this->actingAs($user)
-                ->get('/teaching-schedules/recap')
-                ->assertOk()
-                ->assertInertia(fn (Assert $page) => $page
-                    ->component('TeachingScheduleRecapPage')
-                    ->has('recap', 5));
-        }
+        $this->actingAs($this->admin)
+            ->get('/teaching-schedules/recap')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('TeachingScheduleRecapPage')
+                ->has('recap', 5));
+
+        // Petugas piket hanya boleh melihat Rekap Jadwal Mengajar, bukan kelola jadwal.
+        $this->actingAs($piket)->get('/teaching-schedules')->assertForbidden();
+        $this->actingAs($piket)
+            ->get('/teaching-schedules/recap')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('TeachingScheduleRecapPage')
+                ->has('recap', 5));
 
         $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
 
-        foreach (['wali_kelas', 'guru'] as $role) {
+        foreach (['wali_kelas', 'guru', 'piket'] as $role) {
             $user = User::query()->where('role', $role)->firstOrFail();
-            $this->actingAs($user)->get('/teaching-schedules')->assertForbidden();
-            $this->actingAs($user)->get('/teaching-schedules/recap')->assertForbidden();
+            if ($role !== 'piket') {
+                $this->actingAs($user)->get('/teaching-schedules')->assertForbidden();
+                $this->actingAs($user)->get('/teaching-schedules/recap')->assertForbidden();
+            }
             $this->actingAs($user)->post('/teaching-schedules', [
                 'teacher_id' => $teacher->id,
                 'day_of_week' => 1,
                 'mapel' => 'Matematika',
+                'kelas' => 'VII-A',
+                'jam_ke' => ['Jam ke-1'],
             ])->assertForbidden();
         }
 
@@ -105,25 +116,30 @@ class TeachingScheduleTest extends TestCase
             );
     }
 
-    public function test_piket_can_create_update_and_delete_teaching_schedule(): void
+    public function test_piket_cannot_create_update_or_delete_teaching_schedule(): void
     {
         $piket = User::query()->where('role', 'piket')->firstOrFail();
         $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
         $otherTeacher = Teacher::query()->where('is_active', true)->where('id', '!=', $teacher->id)->firstOrFail();
+
+        $schedule = TeachingSchedule::create([
+            'teacher_id' => $teacher->id,
+            'day_of_week' => 2,
+            'mapel' => 'Informatika',
+            'kelas' => 'VII-A',
+            'jam_ke' => 'Jam ke-1',
+            'keterangan' => 'Awal',
+        ]);
 
         $this->actingAs($piket);
 
         $this->post('/teaching-schedules', [
             'teacher_id' => $teacher->id,
             'day_of_week' => 2,
-            'mapel' => 'Informatika',
-            'kelas' => 'VII-A',
-            'jam_ke' => ['Jam ke-1', 'Jam ke-2'],
-            'keterangan' => 'Lab Komputer',
-        ])->assertRedirect()->assertSessionHas('success');
-
-        $schedule = TeachingSchedule::query()->firstOrFail();
-        $this->assertSame($teacher->id, (int) $schedule->teacher_id);
+            'mapel' => 'Bahasa Indonesia',
+            'kelas' => 'VIII-B',
+            'jam_ke' => ['Jam ke-3'],
+        ])->assertForbidden();
 
         $this->put("/teaching-schedules/{$schedule->id}", [
             'teacher_id' => $otherTeacher->id,
@@ -131,20 +147,21 @@ class TeachingScheduleTest extends TestCase
             'mapel' => 'Matematika',
             'kelas' => 'VIII-B',
             'jam_ke' => ['Jam ke-3'],
-            'keterangan' => '',
-        ])->assertRedirect()->assertSessionHas('success');
+            'keterangan' => 'Diubah piket',
+        ])->assertForbidden();
 
+        $this->delete("/teaching-schedules/{$schedule->id}")->assertForbidden();
+
+        $this->assertSame(1, TeachingSchedule::query()->count());
         $this->assertDatabaseHas('teaching_schedules', [
             'id' => $schedule->id,
-            'teacher_id' => $otherTeacher->id,
-            'day_of_week' => 4,
-            'mapel' => 'Matematika',
-            'kelas' => 'VIII-B',
-            'jam_ke' => 'Jam ke-3',
+            'teacher_id' => $teacher->id,
+            'day_of_week' => 2,
+            'mapel' => 'Informatika',
+            'kelas' => 'VII-A',
+            'jam_ke' => 'Jam ke-1',
+            'keterangan' => 'Awal',
         ]);
-
-        $this->delete("/teaching-schedules/{$schedule->id}")->assertRedirect()->assertSessionHas('success');
-        $this->assertDatabaseMissing('teaching_schedules', ['id' => $schedule->id]);
     }
 
     public function test_admin_can_view_teaching_schedule_recap_with_classes_and_total_hours(): void

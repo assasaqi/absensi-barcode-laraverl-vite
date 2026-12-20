@@ -26,7 +26,7 @@ class PicketScheduleTest extends TestCase
         $this->piket = User::query()->where('role', 'piket')->firstOrFail();
     }
 
-    public function test_admin_and_piket_can_manage_picket_schedule(): void
+    public function test_admin_can_manage_picket_schedule_while_piket_is_read_only(): void
     {
         $teacher = Teacher::query()->where('is_active', true)->orderBy('id')->firstOrFail();
         $otherTeacher = Teacher::query()
@@ -46,7 +46,19 @@ class PicketScheduleTest extends TestCase
                     ->has('kegiatanOptions'));
         }
 
+        // Petugas piket hanya boleh melihat jadwal piket.
         $this->actingAs($this->piket)
+            ->post('/picket-schedules', [
+                'teacher_id' => $teacher->id,
+                'day_of_week' => 1,
+                'jam_masuk' => '07:00',
+                'jam_pulang' => '12:00',
+                'kegiatan' => 'Piket gerbang sekolah',
+            ])
+            ->assertForbidden();
+        $this->assertSame(0, TeacherPicketSchedule::query()->count());
+
+        $this->actingAs($this->admin)
             ->post('/picket-schedules', [
                 'teacher_id' => $teacher->id,
                 'day_of_week' => 1,
@@ -66,6 +78,28 @@ class PicketScheduleTest extends TestCase
         ]);
 
         $schedule = TeacherPicketSchedule::query()->firstOrFail();
+
+        $this->actingAs($this->piket)
+            ->put("/picket-schedules/{$schedule->id}", [
+                'teacher_id' => $otherTeacher->id,
+                'day_of_week' => 3,
+                'jam_masuk' => '07:30',
+                'jam_pulang' => '13:00',
+                'kegiatan' => 'Piket kantor',
+            ])
+            ->assertForbidden();
+        $this->actingAs($this->piket)
+            ->delete("/picket-schedules/{$schedule->id}")
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('teacher_picket_schedules', [
+            'id' => $schedule->id,
+            'teacher_id' => $teacher->id,
+            'day_of_week' => 1,
+            'jam_masuk' => '07:00',
+            'jam_pulang' => '12:00',
+            'kegiatan' => 'Piket gerbang sekolah',
+        ]);
 
         $this->actingAs($this->admin)
             ->get('/picket-schedules')

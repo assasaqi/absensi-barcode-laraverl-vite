@@ -11,6 +11,7 @@ export interface RowAction {
   tone?: 'default' | 'danger';
   className?: string;
   desktopContent?: ReactNode;
+  iconOnly?: boolean;
   ariaLabel?: string;
   title?: string;
   disabled?: boolean;
@@ -137,28 +138,36 @@ export function RowActionMenu({ actions, ariaLabel = 'Aksi' }: RowActionMenuProp
   return (
     <>
       <div className="row-actions row-actions-desktop">
-        {actions.map((action) => (
-          <button
-            key={action.key}
-            type="button"
-            className={
-              action.className ?? `btn btn-sm${action.tone === 'danger' ? ' btn-danger' : ''}`
-            }
-            onClick={action.onClick}
-            disabled={action.disabled}
-            aria-label={action.ariaLabel}
-            title={action.title}
-          >
-            {action.desktopContent !== undefined ? (
-              action.desktopContent
-            ) : (
-              <>
-                {action.icon}
-                <span>{action.label}</span>
-              </>
-            )}
-          </button>
-        ))}
+        {actions.map((action) => {
+          const iconOnly = action.iconOnly === true;
+          const buttonLabel = iconOnly ? action.ariaLabel ?? action.label : action.ariaLabel;
+          const buttonTitle = iconOnly ? action.title ?? action.label : action.title;
+          const baseClass =
+            action.className ??
+            `btn btn-sm${action.tone === 'danger' ? ' btn-danger' : ''}${iconOnly ? ' btn-icon-only' : ''}`;
+          return (
+            <button
+              key={action.key}
+              type="button"
+              className={iconOnly ? `${baseClass} row-action-icon` : baseClass}
+              onClick={action.onClick}
+              disabled={action.disabled}
+              aria-label={buttonLabel}
+              title={buttonTitle}
+            >
+              {iconOnly ? (
+                action.icon
+              ) : action.desktopContent !== undefined ? (
+                action.desktopContent
+              ) : (
+                <>
+                  {action.icon}
+                  <span>{action.label}</span>
+                </>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       <div className="row-actions-mobile">

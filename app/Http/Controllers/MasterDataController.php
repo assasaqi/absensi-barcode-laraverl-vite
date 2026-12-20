@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use OpenSpout\Common\Entity\Row;
@@ -176,40 +177,23 @@ class MasterDataController extends Controller
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:150'],
             'username' => ['nullable', 'string', 'max:150'],
-            'role' => ['required', Rule::in(['admin', 'piket', 'wali_kelas', 'guru'])],
-            'teacher_id' => ['nullable', 'integer', Rule::exists('teachers', 'id')],
+            'role' => ['required', Rule::in(['admin', 'piket'])],
             'password' => ['required', 'string', 'min:6', 'max:100'],
             'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
         ], [
             'username.max' => 'Nama pengguna maksimal 150 karakter.',
             'name.max' => 'Nama lengkap maksimal 150 karakter.',
+            'role.in' => 'Akun guru dikelola melalui halaman Data Guru.',
         ]);
 
         $role = $validated['role'];
-        $teacher = null;
-
-        if (in_array($role, ['wali_kelas', 'guru'], true)) {
-            $teacher = ! empty($validated['teacher_id']) ? Teacher::query()->find($validated['teacher_id']) : null;
-            if (! $teacher) {
-                return back()->withErrors(['teacher_id' => 'Pilih guru dari Data Master → Guru.'])->withInput();
-            }
-            if (User::query()->where('teacher_id', $teacher->id)->exists()) {
-                return back()->withErrors(['teacher_id' => 'Guru ini sudah dihubungkan ke akun lain.'])->withInput();
-            }
-            $name = $teacher->name;
-            $username = trim((string) ($teacher->nip ?: $teacher->nuptk));
-            if ($username === '') {
-                return back()->withErrors(['teacher_id' => 'Guru yang dipilih belum memiliki PegID di Data Master → Guru.'])->withInput();
-            }
-        } else {
-            $name = trim((string) ($validated['name'] ?? ''));
-            $username = trim((string) ($validated['username'] ?? ''));
-            if ($name === '') {
-                return back()->withErrors(['name' => 'Nama lengkap wajib diisi.'])->withInput();
-            }
-            if ($username === '') {
-                return back()->withErrors(['username' => 'Nama pengguna wajib diisi.'])->withInput();
-            }
+        $name = trim((string) ($validated['name'] ?? ''));
+        $username = trim((string) ($validated['username'] ?? ''));
+        if ($name === '') {
+            return back()->withErrors(['name' => 'Nama lengkap wajib diisi.'])->withInput();
+        }
+        if ($username === '') {
+            return back()->withErrors(['username' => 'Nama pengguna wajib diisi.'])->withInput();
         }
 
         if (User::query()->where('username', $username)->exists()) {
@@ -220,7 +204,7 @@ class MasterDataController extends Controller
             'name' => $name,
             'username' => $username,
             'role' => $role,
-            'teacher_id' => $teacher?->id,
+            'teacher_id' => null,
             'password' => $validated['password'],
             'kiosk_pin_hash' => ! empty($validated['kiosk_pin']) ? Hash::make($validated['kiosk_pin']) : null,
             'is_active' => true,
@@ -231,47 +215,32 @@ class MasterDataController extends Controller
 
     public function updateUser(Request $request, User $user): RedirectResponse
     {
+        if (in_array($user->role, ['guru', 'wali_kelas'], true)) {
+            throw ValidationException::withMessages([
+                'role' => 'Akun guru dikelola melalui halaman Data Guru.',
+            ]);
+        }
+
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:150'],
             'username' => ['nullable', 'string', 'max:150'],
-            'role' => ['required', Rule::in(['admin', 'piket', 'wali_kelas', 'guru'])],
-            'teacher_id' => ['nullable', 'integer', Rule::exists('teachers', 'id')],
+            'role' => ['required', Rule::in(['admin', 'piket'])],
             'password' => ['nullable', 'string', 'min:6', 'max:100'],
             'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
         ], [
             'username.max' => 'Nama pengguna maksimal 150 karakter.',
             'name.max' => 'Nama lengkap maksimal 150 karakter.',
+            'role.in' => 'Akun guru dikelola melalui halaman Data Guru.',
         ]);
 
         $role = $validated['role'];
-        $teacher = null;
-
-        if (in_array($role, ['wali_kelas', 'guru'], true)) {
-            $teacher = ! empty($validated['teacher_id']) ? Teacher::query()->find($validated['teacher_id']) : null;
-            if (! $teacher) {
-                return back()->withErrors(['teacher_id' => 'Pilih guru dari Data Master → Guru.'])->withInput();
-            }
-            $linkedElsewhere = User::query()
-                ->where('teacher_id', $teacher->id)
-                ->where('id', '!=', $user->id)
-                ->exists();
-            if ($linkedElsewhere) {
-                return back()->withErrors(['teacher_id' => 'Guru ini sudah dihubungkan ke akun lain.'])->withInput();
-            }
-            $name = $teacher->name;
-            $username = trim((string) ($teacher->nip ?: $teacher->nuptk));
-            if ($username === '') {
-                return back()->withErrors(['teacher_id' => 'Guru yang dipilih belum memiliki PegID di Data Master → Guru.'])->withInput();
-            }
-        } else {
-            $name = trim((string) ($validated['name'] ?? ''));
-            $username = trim((string) ($validated['username'] ?? ''));
-            if ($name === '') {
-                return back()->withErrors(['name' => 'Nama lengkap wajib diisi.'])->withInput();
-            }
-            if ($username === '') {
-                return back()->withErrors(['username' => 'Nama pengguna wajib diisi.'])->withInput();
-            }
+        $name = trim((string) ($validated['name'] ?? ''));
+        $username = trim((string) ($validated['username'] ?? ''));
+        if ($name === '') {
+            return back()->withErrors(['name' => 'Nama lengkap wajib diisi.'])->withInput();
+        }
+        if ($username === '') {
+            return back()->withErrors(['username' => 'Nama pengguna wajib diisi.'])->withInput();
         }
 
         $usernameTaken = User::query()
@@ -290,7 +259,6 @@ class MasterDataController extends Controller
             'name' => $name,
             'username' => $username,
             'role' => $role,
-            'teacher_id' => $teacher?->id,
         ];
 
         if (! empty($validated['password'])) {
@@ -413,7 +381,24 @@ class MasterDataController extends Controller
             'additional_tasks.*' => ['string', 'max:'.Teacher::MAX_ADDITIONAL_TASK_LENGTH],
             'phone' => ['nullable', 'string', 'max:30'],
             'is_active' => ['sometimes', 'boolean'],
-        ], $this->additionalTaskValidationMessages());
+            'role' => ['required', Rule::in(['guru', 'wali_kelas'])],
+            'password' => ['required', 'string', 'min:6', 'max:100'],
+            'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
+        ], array_merge($this->additionalTaskValidationMessages(), $this->accountValidationMessages()));
+
+        $nip = ($validated['nip'] ?? null) ?: null;
+        $nuptk = ($validated['nuptk'] ?? null) ?: null;
+        $username = trim((string) ($nip ?: $nuptk));
+        if ($username === '') {
+            throw ValidationException::withMessages([
+                'nip' => 'PegID atau NUPTK wajib diisi untuk membuat nama pengguna akun guru.',
+            ]);
+        }
+        if (User::query()->where('username', $username)->exists()) {
+            throw ValidationException::withMessages([
+                $nip ? 'nip' : 'nuptk' => 'PegID/NUPTK sudah digunakan sebagai nama pengguna akun lain.',
+            ]);
+        }
 
         $isActive = (bool) ($validated['is_active'] ?? true);
         $position = $isActive
@@ -421,21 +406,95 @@ class MasterDataController extends Controller
             : $validated['position'];
         $additionalTasks = Teacher::normalizeAdditionalTasks($validated['additional_tasks'] ?? []);
 
-        Teacher::create([
-            'nip' => ($validated['nip'] ?? null) ?: null,
-            'nuptk' => ($validated['nuptk'] ?? null) ?: null,
-            'name' => $validated['name'],
-            'position' => $position,
-            'additional_tasks' => $additionalTasks === [] ? null : $additionalTasks,
-            'phone' => ($validated['phone'] ?? null) ?: null,
-            'is_active' => $isActive,
+        DB::transaction(function () use ($validated, $nip, $nuptk, $username, $isActive, $position, $additionalTasks): void {
+            $teacher = Teacher::create([
+                'nip' => $nip,
+                'nuptk' => $nuptk,
+                'name' => $validated['name'],
+                'position' => $position,
+                'additional_tasks' => $additionalTasks === [] ? null : $additionalTasks,
+                'phone' => ($validated['phone'] ?? null) ?: null,
+                'is_active' => $isActive,
+            ]);
+
+            User::create([
+                'name' => $teacher->name,
+                'username' => $username,
+                'role' => $validated['role'],
+                'teacher_id' => $teacher->id,
+                'password' => $validated['password'],
+                'kiosk_pin_hash' => ! empty($validated['kiosk_pin']) ? Hash::make($validated['kiosk_pin']) : null,
+                'is_active' => $isActive,
+            ]);
+        });
+
+        return back()->with('success', "Guru {$validated['name']} dan akunnya berhasil ditambahkan.");
+    }
+
+    public function createTeacherAccount(Request $request, Teacher $teacher): RedirectResponse
+    {
+        if ($teacher->user()->exists()) {
+            throw ValidationException::withMessages([
+                'username' => 'Guru ini sudah memiliki akun.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'role' => ['required', Rule::in(['guru', 'wali_kelas'])],
+            'password' => ['required', 'string', 'min:6', 'max:100'],
+            'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
+        ], $this->accountValidationMessages());
+
+        $username = trim((string) ($teacher->nip ?: $teacher->nuptk));
+        if ($username === '') {
+            throw ValidationException::withMessages([
+                'username' => 'Guru ini belum memiliki PegID/NUPTK untuk nama pengguna.',
+            ]);
+        }
+        if (User::query()->where('username', $username)->exists()) {
+            throw ValidationException::withMessages([
+                'username' => 'Nama pengguna sudah digunakan akun lain.',
+            ]);
+        }
+
+        User::create([
+            'name' => $teacher->name,
+            'username' => $username,
+            'role' => $validated['role'],
+            'teacher_id' => $teacher->id,
+            'password' => $validated['password'],
+            'kiosk_pin_hash' => ! empty($validated['kiosk_pin']) ? Hash::make($validated['kiosk_pin']) : null,
+            'is_active' => (bool) $teacher->is_active,
         ]);
 
-        return back()->with('success', "Guru {$validated['name']} berhasil ditambahkan beserta QR token.");
+        return back()->with('success', "Akun guru {$teacher->name} berhasil dibuat.");
     }
 
     public function updateTeacher(Request $request, Teacher $teacher): RedirectResponse
     {
+        $user = $request->user();
+
+        // Waka Kurikulum hanya boleh mengubah jabatan dan tugas tambahan.
+        if ($user && $user->role !== 'admin') {
+            $validated = $request->validate([
+                'position' => ['required', 'string', 'max:100'],
+                'additional_tasks' => ['nullable', 'array', 'max:'.Teacher::MAX_ADDITIONAL_TASKS],
+                'additional_tasks.*' => ['string', 'max:'.Teacher::MAX_ADDITIONAL_TASK_LENGTH],
+            ], $this->additionalTaskValidationMessages());
+
+            $position = $teacher->is_active
+                ? (Teacher::stripInactiveSuffix($validated['position']) ?? 'Guru')
+                : $validated['position'];
+            $additionalTasks = Teacher::normalizeAdditionalTasks($validated['additional_tasks'] ?? []);
+
+            $teacher->update([
+                'position' => $position,
+                'additional_tasks' => $additionalTasks === [] ? null : $additionalTasks,
+            ]);
+
+            return back()->with('success', "Jabatan dan tugas tambahan {$teacher->name} berhasil diperbarui.");
+        }
+
         $validated = $request->validate([
             'nip' => ['nullable', 'string', 'max:40', Rule::unique('teachers', 'nip')->ignore($teacher->id)],
             'nuptk' => ['nullable', 'string', 'max:40'],
@@ -445,10 +504,15 @@ class MasterDataController extends Controller
             'additional_tasks.*' => ['string', 'max:'.Teacher::MAX_ADDITIONAL_TASK_LENGTH],
             'phone' => ['nullable', 'string', 'max:30'],
             'is_active' => ['sometimes', 'boolean'],
-        ], $this->additionalTaskValidationMessages());
+            'role' => ['nullable', Rule::in(['guru', 'wali_kelas'])],
+            'password' => ['nullable', 'string', 'min:6', 'max:100'],
+            'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
+        ], array_merge($this->additionalTaskValidationMessages(), $this->accountValidationMessages()));
 
         $previousActive = (bool) $teacher->is_active;
         $newActive = (bool) ($validated['is_active'] ?? $teacher->is_active);
+        $newNip = ($validated['nip'] ?? null) ?: null;
+        $newNuptk = array_key_exists('nuptk', $validated) ? ($validated['nuptk'] ?: null) : $teacher->nuptk;
         $position = $newActive
             ? (Teacher::stripInactiveSuffix($validated['position']) ?? 'Guru')
             : $validated['position'];
@@ -456,10 +520,29 @@ class MasterDataController extends Controller
             ? Teacher::normalizeAdditionalTasks($validated['additional_tasks'] ?? [])
             : Teacher::normalizeAdditionalTasks($teacher->additional_tasks ?? []);
 
-        DB::transaction(function () use ($teacher, $validated, $newActive, $previousActive, $position, $additionalTasks): void {
+        $linkedUser = User::query()->where('teacher_id', $teacher->id)->first();
+        $newUsername = null;
+        if ($linkedUser) {
+            $newUsername = trim((string) ($newNip ?: $newNuptk));
+            if ($newUsername === '') {
+                $newUsername = $linkedUser->username;
+            }
+
+            $usernameTaken = User::query()
+                ->where('username', $newUsername)
+                ->where('id', '!=', $linkedUser->id)
+                ->exists();
+            if ($usernameTaken) {
+                throw ValidationException::withMessages([
+                    $newNip ? 'nip' : 'nuptk' => 'PegID/NUPTK sudah digunakan sebagai nama pengguna akun lain.',
+                ]);
+            }
+        }
+
+        DB::transaction(function () use ($teacher, $validated, $newActive, $previousActive, $newNip, $newNuptk, $newUsername, $position, $additionalTasks, $linkedUser): void {
             $teacher->update([
-                'nip' => ($validated['nip'] ?? null) ?: null,
-                'nuptk' => array_key_exists('nuptk', $validated) ? ($validated['nuptk'] ?: null) : $teacher->nuptk,
+                'nip' => $newNip,
+                'nuptk' => $newNuptk,
                 'name' => $validated['name'],
                 'position' => $position,
                 'additional_tasks' => $additionalTasks === [] ? null : $additionalTasks,
@@ -467,12 +550,42 @@ class MasterDataController extends Controller
                 'is_active' => $newActive,
             ]);
 
-            if ($newActive !== $previousActive) {
-                User::query()->where('teacher_id', $teacher->id)->update(['is_active' => $newActive]);
+            if ($linkedUser) {
+                $userUpdates = [
+                    'name' => $validated['name'],
+                    'username' => $newUsername,
+                    'is_active' => $newActive,
+                ];
+                if (! empty($validated['role'])) {
+                    $userUpdates['role'] = $validated['role'];
+                }
+                if (! empty($validated['password'])) {
+                    $userUpdates['password'] = $validated['password'];
+                }
+                if (! empty($validated['kiosk_pin'])) {
+                    $userUpdates['kiosk_pin_hash'] = Hash::make($validated['kiosk_pin']);
+                }
+                $linkedUser->update($userUpdates);
             }
         });
 
         return back()->with('success', "Data {$teacher->name} berhasil diperbarui.");
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function accountValidationMessages(): array
+    {
+        return [
+            'role.required' => 'Peran akun wajib dipilih.',
+            'role.in' => 'Peran akun tidak valid.',
+            'password.required' => 'Kata sandi wajib diisi.',
+            'password.min' => 'Kata sandi minimal 6 karakter.',
+            'password.max' => 'Kata sandi maksimal 100 karakter.',
+            'kiosk_pin.min' => 'PIN pemindai minimal 4 karakter.',
+            'kiosk_pin.max' => 'PIN pemindai maksimal 16 karakter.',
+        ];
     }
 
     /**
@@ -521,7 +634,11 @@ class MasterDataController extends Controller
         }
 
         $name = $teacher->name;
-        $teacher->delete();
+
+        DB::transaction(function () use ($teacher): void {
+            User::query()->where('teacher_id', $teacher->id)->delete();
+            $teacher->delete();
+        });
 
         return back()->with('success', "Guru {$name} berhasil dihapus.");
     }
@@ -644,20 +761,44 @@ class MasterDataController extends Controller
     public function storeHoliday(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'date' => ['required', 'date_format:Y-m-d', 'unique:holidays,date'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:date'],
             'name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:255'],
             'is_national' => ['sometimes', 'boolean'],
+        ], [
+            'end_date.after_or_equal' => 'Tanggal berakhir tidak boleh sebelum tanggal mulai.',
         ]);
+
+        $overlap = Holiday::query()
+            ->where('date', '<=', $validated['end_date'])
+            ->where(function ($query) use ($validated): void {
+                $query->where('end_date', '>=', $validated['date'])
+                    ->orWhere(function ($query) use ($validated): void {
+                        $query->whereNull('end_date')->where('date', '>=', $validated['date']);
+                    });
+            })
+            ->exists();
+
+        if ($overlap) {
+            throw ValidationException::withMessages([
+                'date' => 'Rentang tanggal beririsan dengan hari libur yang sudah terdaftar.',
+            ]);
+        }
 
         Holiday::create([
             'date' => $validated['date'],
+            'end_date' => $validated['end_date'],
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
             'is_national' => (bool) ($validated['is_national'] ?? true),
         ]);
 
-        return back()->with('success', "Hari libur {$validated['name']} ({$validated['date']}) ditambahkan.");
+        $range = $validated['date'] === $validated['end_date']
+            ? $validated['date']
+            : "{$validated['date']} s.d. {$validated['end_date']}";
+
+        return back()->with('success', "Hari libur {$validated['name']} ({$range}) ditambahkan.");
     }
 
     public function destroyHoliday(Holiday $holiday): RedirectResponse
@@ -1016,6 +1157,24 @@ class MasterDataController extends Controller
         /** @var User $user */
         $user = $request->user();
         $isWali = $user->role === 'wali_kelas';
+        $isWaka = $user->role !== 'admin' && $user->isWakaKurikulum();
+
+        // Jalur terbatas Waka Kurikulum untuk halaman Data Guru.
+        if ($tab === 'teachers' && $isWaka) {
+            return Inertia::render('MasterDataPage', [
+                'initialTab' => 'teachers',
+                'academicYears' => [],
+                'classes' => [],
+                'teachers' => Teacher::query()
+                    ->with('user')
+                    ->orderByDesc('is_active')
+                    ->orderBy('name')
+                    ->get()
+                    ->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false, includeAccount: false))
+                    ->values(),
+                'students' => [],
+            ]);
+        }
 
         if ($isWali) {
             $allowedClassIds = $user->activeHomeroomClassIds();
@@ -1043,7 +1202,7 @@ class MasterDataController extends Controller
             'initialTab' => $tab,
             'academicYears' => AcademicYear::query()->orderByDesc('is_active')->orderByDesc('id')->get()->map(fn ($y) => AttendanceSerializer::academicYear($y))->values(),
             'classes' => SchoolClass::query()->orderBy('level')->orderBy('name')->get()->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
-            'teachers' => Teacher::query()->orderByDesc('is_active')->orderBy('name')->get()->map(fn ($t) => AttendanceSerializer::teacher($t))->values(),
+            'teachers' => Teacher::query()->with('user')->orderByDesc('is_active')->orderBy('name')->get()->map(fn ($t) => AttendanceSerializer::teacher($t, includeAccount: true))->values(),
             'students' => Student::query()->orderByDesc('is_active')->orderBy('name')->get()->map(fn ($s) => AttendanceSerializer::student($s))->values(),
         ]);
     }
@@ -1055,8 +1214,7 @@ class MasterDataController extends Controller
             'academicYears' => AcademicYear::query()->orderByDesc('is_active')->orderByDesc('id')->get()->map(fn ($y) => AttendanceSerializer::academicYear($y))->values(),
             'rules' => AttendanceRule::query()->orderBy('target_type')->orderBy('day_of_week')->get()->map(fn ($r) => AttendanceSerializer::rule($r))->values(),
             'holidays' => Holiday::query()->orderBy('date')->get()->map(fn ($h) => AttendanceSerializer::holiday($h))->values(),
-            'users' => User::query()->orderBy('role')->orderBy('name')->get()->map(fn ($u) => AttendanceSerializer::user($u))->values(),
-            'teachers' => Teacher::query()->orderByDesc('is_active')->orderBy('name')->get()->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false))->values(),
+            'users' => User::query()->whereIn('role', ['admin', 'piket'])->orderBy('role')->orderBy('name')->get()->map(fn ($u) => AttendanceSerializer::user($u))->values(),
         ]);
     }
 }

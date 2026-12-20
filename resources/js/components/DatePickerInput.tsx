@@ -61,6 +61,31 @@ export function useAnchoredPopover(onOpen?: () => void) {
     pop?.hidePopover?.();
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      closePopover();
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      closePopover();
+      triggerRef.current?.focus();
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
   return { popoverId, anchorName, triggerRef, popoverRef, isOpen, closePopover };
 }
 
@@ -171,7 +196,7 @@ export function DatePickerInput({
         role="dialog"
         aria-label="Pemilih Tanggal"
         style={{ positionAnchor: anchorName } as React.CSSProperties}
-        {...({ popover: 'auto' } as Record<string, string>)}
+        {...({ popover: 'manual' } as Record<string, string>)}
       >
         <div className="calendar-header">
           <button
@@ -328,7 +353,7 @@ export function MonthPickerInput({
         role="dialog"
         aria-label="Pemilih Bulan"
         style={{ positionAnchor: anchorName } as React.CSSProperties}
-        {...({ popover: 'auto' } as Record<string, string>)}
+        {...({ popover: 'manual' } as Record<string, string>)}
       >
         <div className="calendar-header">
           <button

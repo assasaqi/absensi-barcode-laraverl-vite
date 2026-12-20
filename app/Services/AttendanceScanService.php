@@ -69,7 +69,7 @@ class AttendanceScanService
         }
 
         // Step 3: Holiday & operational day & attendance rule check
-        $holiday = Holiday::query()->where('date', $today)->first();
+        $holiday = Holiday::query()->activeOn($today)->first();
         if ($holiday) {
             return $this->errorResult(
                 422,

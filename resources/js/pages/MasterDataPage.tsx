@@ -8,8 +8,10 @@ import {
   FilePdf,
   PencilSimple,
   Plus,
+  Power,
   Trash,
   UploadSimple,
+  UserPlus,
 } from '@phosphor-icons/react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeDialog } from '../components/NativeDialog';
@@ -99,13 +101,23 @@ const ADDITIONAL_TASK_OPTIONS: readonly string[] = [
   'Bendahara',
 ];
 
+const TEACHER_ACCOUNT_ROLE_LABELS: Record<'guru' | 'wali_kelas', string> = {
+  guru: 'Guru',
+  wali_kelas: 'Wali Kelas',
+};
+
 export default function MasterDataPage() {
   const { props } = usePage<MasterDataProps>();
   const { auth, schoolSetting, activeAcademicYear, initialTab, academicYears, classes, teachers, students } = props;
 
   const isWali = auth.user?.role === 'wali_kelas';
+  const isAdmin = auth.user?.role === 'admin';
+  const isWaka = Boolean(auth.user?.isWakaKurikulum) && !isAdmin;
+  const canManageTeachers = !isWaka;
 
-  const [tab, setTab] = useState<MasterTab>(isWali ? 'cards' : initialTab || 'students');
+  const [tab, setTab] = useState<MasterTab>(
+    initialTab || (isWali ? 'cards' : isWaka ? 'teachers' : 'students'),
+  );
   const [search, setSearch] = useState('');
   const [studentClassFilter, setStudentClassFilter] = useState<string>('all');
   const [pageIndex, setPageIndex] = useState(1);
@@ -117,10 +129,10 @@ export default function MasterDataPage() {
   const [printQrCodes, setPrintQrCodes] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    setTab(isWali ? 'cards' : initialTab || 'students');
+    setTab(initialTab || (isWali ? 'cards' : isWaka ? 'teachers' : 'students'));
     setSearch('');
     setPageIndex(1);
-  }, [initialTab, isWali]);
+  }, [initialTab, isWali, isWaka]);
 
   useEffect(() => {
     setPageIndex(1);
@@ -140,10 +152,22 @@ export default function MasterDataPage() {
   const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
   const teacherForm = useForm({
     nip: '',
+    nuptk: '',
     name: '',
     position: 'Guru Mata Pelajaran',
     additional_tasks: '',
     phone: '',
+    role: 'guru' as 'guru' | 'wali_kelas',
+    password: '',
+    kiosk_pin: '',
+  });
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [accountTeacher, setAccountTeacher] = useState<Teacher | null>(null);
+  const accountForm = useForm({
+    username: '',
+    role: 'guru' as 'guru' | 'wali_kelas',
+    password: '',
+    kiosk_pin: '',
   });
 
   const [classModalOpen, setClassModalOpen] = useState(false);
@@ -178,6 +202,8 @@ export default function MasterDataPage() {
         !q ||
         t.name.toLowerCase().includes(q) ||
         t.nip.toLowerCase().includes(q) ||
+        (t.nuptk ?? '').toLowerCase().includes(q) ||
+        (t.account?.username ?? '').toLowerCase().includes(q) ||
         (t.additionalTasks ?? []).some((task) => task.toLowerCase().includes(q)),
     );
   }, [teachers, search]);
@@ -237,10 +263,14 @@ export default function MasterDataPage() {
     teacherForm.clearErrors();
     teacherForm.setData({
       nip: '',
+      nuptk: '',
       name: '',
       position: 'Guru Mata Pelajaran',
       additional_tasks: '',
       phone: '',
+      role: 'guru',
+      password: '',
+      kiosk_pin: '',
     });
     setTeacherModalOpen(true);
   };
@@ -250,21 +280,76 @@ export default function MasterDataPage() {
     teacherForm.clearErrors();
     teacherForm.setData({
       nip: t.nip,
+      nuptk: t.nuptk ?? '',
       name: t.name,
       position: t.position,
       additional_tasks: (t.additionalTasks ?? [])[0] ?? '',
       phone: t.phone,
+      role: t.account?.role ?? 'guru',
+      password: '',
+      kiosk_pin: '',
     });
     setTeacherModalOpen(true);
+  };
+
+  const openTeacherAccountCreate = (t: Teacher) => {
+    setAccountTeacher(t);
+    accountForm.clearErrors();
+    accountForm.setData({
+      username: '',
+      role: 'guru',
+      password: '',
+      kiosk_pin: '',
+    });
+    setAccountModalOpen(true);
+  };
+
+  const closeTeacherAccountModal = () => {
+    setAccountModalOpen(false);
+    setAccountTeacher(null);
+  };
+
+  const submitTeacherAccount = (e: FormEvent) => {
+    e.preventDefault();
+    if (!accountTeacher) return;
+    accountForm.transform((data) => ({
+      role: data.role,
+      password: data.password,
+      kiosk_pin: data.kiosk_pin,
+    }));
+    accountForm.post(`/teachers/${accountTeacher.id}/account`, {
+      preserveScroll: true,
+      onSuccess: () => closeTeacherAccountModal(),
+    });
   };
 
   const submitTeacher = (e: FormEvent) => {
     e.preventDefault();
 
-    teacherForm.transform(({ additional_tasks: selectedTask, ...data }) => ({
-      ...data,
-      additional_tasks: selectedTask ? [selectedTask] : [],
-    }));
+    teacherForm.transform(({ additional_tasks: selectedTask, ...data }) => {
+      const payload = {
+        ...data,
+        additional_tasks: selectedTask ? [selectedTask] : [],
+      };
+
+      if (isWaka) {
+        return {
+          position: payload.position,
+          additional_tasks: payload.additional_tasks,
+        };
+      }
+
+      if (editingTeacher?.account) {
+        return payload;
+      }
+
+      if (editingTeacher) {
+        const { role: _role, password: _password, kiosk_pin: _kioskPin, ...teacherOnly } = payload;
+        return teacherOnly;
+      }
+
+      return payload;
+    });
 
     if (editingTeacher) {
       teacherForm.put(`/teachers/${editingTeacher.id}`, {
@@ -410,15 +495,16 @@ export default function MasterDataPage() {
     };
   }, [printPreviewOpen, printQrReady]);
 
-  const pageTitle = isWali
-    ? 'Kartu QR Siswa'
-    : tab === 'students'
+  const pageTitle =
+    tab === 'students'
       ? 'Data Siswa'
       : tab === 'teachers'
         ? 'Data Guru'
         : tab === 'classes'
           ? 'Data Kelas'
-          : 'Kartu QR';
+          : isWali
+            ? 'Kartu QR Siswa'
+            : 'Kartu QR';
 
   return (
     <>
@@ -431,7 +517,7 @@ export default function MasterDataPage() {
           </div>
         </div>
 
-        {!isWali && tab === 'students' && (
+        {tab === 'students' && (
           <section className="panel-table">
             <div className="panel-table-head">
               <div className="panel-table-filters no-print" role="region" aria-label="Filter Data Siswa">
@@ -498,8 +584,8 @@ export default function MasterDataPage() {
                   type="button"
                   className="btn btn-primary btn-icon-only"
                   onClick={openStudentCreate}
-                  aria-label="Tambah Siswa"
-                  title="Tambah Siswa"
+                  aria-label="Tambah"
+                  title="Tambah"
                 >
                   <md-ripple />
                   <Plus size={20} aria-hidden="true" />
@@ -549,13 +635,22 @@ export default function MasterDataPage() {
                               {
                                 key: 'edit',
                                 label: 'Edit',
+                                iconOnly: true,
                                 icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
                                 onClick: () => openStudentEdit(s),
                               },
                               {
                                 key: 'toggle',
                                 label: s.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                iconOnly: true,
                                 tone: s.isActive ? 'danger' : 'default',
+                                icon: (
+                                  <Power
+                                    size={14}
+                                    className={s.isActive ? 'icon-red' : 'icon-green'}
+                                    aria-hidden="true"
+                                  />
+                                ),
                                 onClick: () =>
                                   setConfirmState({
                                     title: s.isActive ? 'Nonaktifkan Siswa' : 'Aktifkan Siswa',
@@ -570,6 +665,7 @@ export default function MasterDataPage() {
                               {
                                 key: 'delete',
                                 label: 'Hapus',
+                                iconOnly: true,
                                 tone: 'danger',
                                 icon: <Trash size={14} aria-hidden="true" />,
                                 onClick: () =>
@@ -625,7 +721,7 @@ export default function MasterDataPage() {
           </section>
         )}
 
-        {!isWali && tab === 'teachers' && (
+        {tab === 'teachers' && (
           <section className="panel-table">
             <div className="panel-table-head">
               <div className="panel-table-filters no-print" role="region" aria-label="Filter Data Guru">
@@ -642,46 +738,48 @@ export default function MasterDataPage() {
                 </search>
               </div>
 
-              <div className="page-actions panel-table-actions master-icon-actions no-print">
-                <a
-                  href="/import-template/teachers"
-                  className="btn btn-icon-only"
-                  aria-label="Unduh Template Excel Guru"
-                  title="Template Excel"
-                >
-                  <md-ripple />
-                  <DownloadSimple size={20} className="icon-green" aria-hidden="true" />
-                </a>
+              {canManageTeachers && (
+                <div className="page-actions panel-table-actions master-icon-actions no-print">
+                  <a
+                    href="/import-template/teachers"
+                    className="btn btn-icon-only"
+                    aria-label="Unduh Template Excel Guru"
+                    title="Template Excel"
+                  >
+                    <md-ripple />
+                    <DownloadSimple size={20} className="icon-green" aria-hidden="true" />
+                  </a>
 
-                <input
-                  ref={teacherImportRef}
-                  type="file"
-                  accept=".xlsx,.csv"
-                  className="visually-hidden"
-                  onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
-                />
-                <button
-                  type="button"
-                  className="btn btn-icon-only"
-                  onClick={() => teacherImportRef.current?.click()}
-                  aria-label="Impor Excel atau CSV Guru"
-                  title="Impor Excel/CSV"
-                >
-                  <md-ripple />
-                  <UploadSimple size={20} className="icon-teal" aria-hidden="true" />
-                </button>
+                  <input
+                    ref={teacherImportRef}
+                    type="file"
+                    accept=".xlsx,.csv"
+                    className="visually-hidden"
+                    onChange={(e) => handleImportUpload('teachers', e.currentTarget)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-icon-only"
+                    onClick={() => teacherImportRef.current?.click()}
+                    aria-label="Impor Excel atau CSV Guru"
+                    title="Impor Excel/CSV"
+                  >
+                    <md-ripple />
+                    <UploadSimple size={20} className="icon-teal" aria-hidden="true" />
+                  </button>
 
-                <button
-                  type="button"
-                  className="btn btn-primary btn-icon-only"
-                  onClick={openTeacherCreate}
-                  aria-label="Tambah Guru"
-                  title="Tambah Guru"
-                >
-                  <md-ripple />
-                  <Plus size={20} aria-hidden="true" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-icon-only"
+                    onClick={openTeacherCreate}
+                    aria-label="Tambah"
+                    title="Tambah"
+                  >
+                    <md-ripple />
+                    <Plus size={20} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel data guru">
@@ -694,7 +792,7 @@ export default function MasterDataPage() {
                     <th scope="col" className="col-jabatan" style={{ inlineSize: '11rem' }}>Jabatan</th>
                     <th scope="col" className="col-tugas-tambahan" style={{ inlineSize: '11rem' }}>Tugas Tambahan</th>
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
-                    <th scope="col" className="col-num-right col-aksi" style={{ inlineSize: '7.75rem', whiteSpace: 'nowrap' }}>Aksi</th>
+                    <th scope="col" className="col-num-right col-aksi" style={{ inlineSize: '10.5rem', whiteSpace: 'nowrap' }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -710,6 +808,15 @@ export default function MasterDataPage() {
                         <td className="num">{(pageIndex - 1) * PAGE_SIZE + idx + 1}</td>
                         <td className="col-nama-guru" style={{ fontWeight: 600 }}>
                           <span className="col-equal-text">{t.name}</span>
+                          {canManageTeachers && (
+                            <span className="cell-sub" style={{ display: 'block', marginTop: '0.15rem' }}>
+                              {t.account
+                                ? `Akun ${TEACHER_ACCOUNT_ROLE_LABELS[t.account.role]}: ${t.account.username}${
+                                    t.account.hasKioskPin ? ' · PIN siap' : ' · PIN belum diatur'
+                                  }`
+                                : 'Belum memiliki akun'}
+                            </span>
+                          )}
                         </td>
                         <td className="num">{t.nip || '-'}</td>
                         <td className="col-jabatan">
@@ -733,39 +840,64 @@ export default function MasterDataPage() {
                             actions={[
                               {
                                 key: 'edit',
-                                label: 'Edit',
+                                label: isWaka ? 'Edit Jabatan & Tugas' : 'Edit',
+                                iconOnly: true,
                                 icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
                                 onClick: () => openTeacherEdit(t),
                               },
-                              {
-                                key: 'delete',
-                                label: 'Hapus',
-                                tone: 'danger',
-                                icon: <Trash size={14} aria-hidden="true" />,
-                                onClick: () =>
-                                  setConfirmState({
-                                    title: 'Hapus Guru',
-                                    message: `Hapus data guru ${t.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
-                                    confirmLabel: 'Hapus',
-                                    danger: true,
-                                    onConfirm: () => router.delete(`/teachers/${t.id}`, { preserveScroll: true }),
-                                  }),
-                              },
-                              {
-                                key: 'toggle',
-                                label: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                tone: t.isActive ? 'danger' : 'default',
-                                onClick: () =>
-                                  setConfirmState({
-                                    title: t.isActive ? 'Nonaktifkan Guru' : 'Aktifkan Guru',
-                                    message: t.isActive
-                                      ? `Nonaktifkan ${t.name}? Kartu QR tidak dapat dipindai sampai diaktifkan kembali.`
-                                      : `Aktifkan kembali ${t.name} agar dapat melakukan presensi QR?`,
-                                    confirmLabel: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                    danger: t.isActive,
-                                    onConfirm: () => router.post(`/teachers/${t.id}/toggle-active`, {}, { preserveScroll: true }),
-                                  }),
-                              },
+                              ...(canManageTeachers && !t.account
+                                ? [
+                                    {
+                                      key: 'account',
+                                      label: 'Buat Akun',
+                                      iconOnly: true,
+                                      icon: <UserPlus size={14} className="icon-teal" aria-hidden="true" />,
+                                      onClick: () => openTeacherAccountCreate(t),
+                                    },
+                                  ]
+                                : []),
+                              ...(canManageTeachers
+                                ? [
+                                    {
+                                      key: 'delete',
+                                      label: 'Hapus',
+                                      iconOnly: true,
+                                      tone: 'danger' as const,
+                                      icon: <Trash size={14} aria-hidden="true" />,
+                                      onClick: () =>
+                                        setConfirmState({
+                                          title: 'Hapus Guru',
+                                          message: `Hapus data guru ${t.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
+                                          confirmLabel: 'Hapus',
+                                          danger: true,
+                                          onConfirm: () => router.delete(`/teachers/${t.id}`, { preserveScroll: true }),
+                                        }),
+                                    },
+                                    {
+                                      key: 'toggle',
+                                      label: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                      iconOnly: true,
+                                      tone: t.isActive ? ('danger' as const) : ('default' as const),
+                                      icon: (
+                                        <Power
+                                          size={14}
+                                          className={t.isActive ? 'icon-red' : 'icon-green'}
+                                          aria-hidden="true"
+                                        />
+                                      ),
+                                      onClick: () =>
+                                        setConfirmState({
+                                          title: t.isActive ? 'Nonaktifkan Guru' : 'Aktifkan Guru',
+                                          message: t.isActive
+                                            ? `Nonaktifkan ${t.name}? Kartu QR tidak dapat dipindai sampai diaktifkan kembali.`
+                                            : `Aktifkan kembali ${t.name} agar dapat melakukan presensi QR?`,
+                                          confirmLabel: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                          danger: t.isActive,
+                                          onConfirm: () => router.post(`/teachers/${t.id}/toggle-active`, {}, { preserveScroll: true }),
+                                        }),
+                                    },
+                                  ]
+                                : []),
                             ]}
                           />
                         </td>
@@ -810,7 +942,7 @@ export default function MasterDataPage() {
           </section>
         )}
 
-        {!isWali && tab === 'classes' && (
+        {tab === 'classes' && (
           <section className="panel-table">
             <div className="panel-table-head">
               <div className="panel-table-filters no-print" role="region" aria-label="Filter Data Kelas">
@@ -832,8 +964,8 @@ export default function MasterDataPage() {
                   type="button"
                   className="btn btn-primary btn-icon-only"
                   onClick={openClassCreate}
-                  aria-label="Tambah Kelas"
-                  title="Tambah Kelas"
+                  aria-label="Tambah"
+                  title="Tambah"
                 >
                   <md-ripple />
                   <Plus size={20} aria-hidden="true" />
@@ -898,12 +1030,14 @@ export default function MasterDataPage() {
                                   {
                                     key: 'edit',
                                     label: 'Edit',
+                                    iconOnly: true,
                                     icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
                                     onClick: () => openClassEdit(c),
                                   },
                                   {
                                     key: 'delete',
                                     label: 'Hapus',
+                                    iconOnly: true,
                                     tone: 'danger',
                                     icon: <Trash size={14} aria-hidden="true" />,
                                     onClick: () =>
@@ -1175,10 +1309,21 @@ export default function MasterDataPage() {
       <NativeDialog
         open={teacherModalOpen}
         onClose={() => setTeacherModalOpen(false)}
-        title={editingTeacher ? 'Edit Data Guru' : 'Tambah Guru Baru'}
+        title={
+          editingTeacher
+            ? isWaka
+              ? 'Edit Jabatan & Tugas Tambahan'
+              : 'Edit Data Guru'
+            : 'Tambah Guru Baru'
+        }
       >
         <form onSubmit={submitTeacher}>
           <div className="form-stack">
+            {isWaka && (
+              <p className="cell-sub" style={{ margin: 0 }}>
+                Akses Waka Kurikulum hanya dapat mengubah data Jabatan dan Tugas Tambahan.
+              </p>
+            )}
             <div className="field">
               <label htmlFor="tr-name">Nama Lengkap &amp; Gelar</label>
               <input
@@ -1187,7 +1332,8 @@ export default function MasterDataPage() {
                 className="control-input"
                 value={teacherForm.data.name}
                 onChange={(e) => teacherForm.setData('name', e.target.value)}
-                required
+                disabled={isWaka}
+                required={!isWaka}
               />
               {teacherForm.errors.name && <span className="error-msg">{teacherForm.errors.name}</span>}
             </div>
@@ -1199,8 +1345,21 @@ export default function MasterDataPage() {
                 className="control-input mono"
                 value={teacherForm.data.nip}
                 onChange={(e) => teacherForm.setData('nip', e.target.value)}
+                disabled={isWaka}
               />
               {teacherForm.errors.nip && <span className="error-msg">{teacherForm.errors.nip}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="tr-nuptk">NUPTK</label>
+              <input
+                id="tr-nuptk"
+                type="text"
+                className="control-input mono"
+                value={teacherForm.data.nuptk}
+                onChange={(e) => teacherForm.setData('nuptk', e.target.value)}
+                disabled={isWaka}
+              />
+              {teacherForm.errors.nuptk && <span className="error-msg">{teacherForm.errors.nuptk}</span>}
             </div>
             <div className="field">
               <label htmlFor="tr-phone">No HP</label>
@@ -1210,6 +1369,7 @@ export default function MasterDataPage() {
                 className="control-input mono"
                 value={teacherForm.data.phone}
                 onChange={(e) => teacherForm.setData('phone', e.target.value)}
+                disabled={isWaka}
               />
             </div>
             <div className="field">
@@ -1259,11 +1419,160 @@ export default function MasterDataPage() {
                 <span className="error-msg">{teacherForm.errors.additional_tasks}</span>
               )}
             </div>
+
+            {canManageTeachers && (!editingTeacher || editingTeacher.account) && (
+              <div className="form-section">
+                <div className="form-section-title">Akun Guru</div>
+                <p className="cell-sub" style={{ margin: 0 }}>
+                  Nama pengguna mengikuti PegID, atau NUPTK bila PegID kosong
+                  {editingTeacher?.account ? ` (saat ini: ${editingTeacher.account.username})` : ''}.
+                </p>
+                <div className="field">
+                  <label htmlFor="tr-role">Peran Akun</label>
+                  <select
+                    id="tr-role"
+                    className="control-input"
+                    value={teacherForm.data.role}
+                    onChange={(e) => teacherForm.setData('role', e.target.value as 'guru' | 'wali_kelas')}
+                    required
+                  >
+                    <option value="guru">Guru</option>
+                    <option value="wali_kelas">Wali Kelas</option>
+                  </select>
+                  {teacherForm.errors.role && <span className="error-msg">{teacherForm.errors.role}</span>}
+                </div>
+                <div className="grid-2">
+                  <div className="field">
+                    <label htmlFor="tr-password">
+                      {editingTeacher ? 'Kata Sandi Baru (kosongkan jika tidak diubah)' : 'Kata Sandi (min. 6 karakter)'}
+                    </label>
+                    <input
+                      id="tr-password"
+                      type="password"
+                      className="control-input"
+                      value={teacherForm.data.password}
+                      onChange={(e) => teacherForm.setData('password', e.target.value)}
+                      required={!editingTeacher}
+                      minLength={6}
+                      autoComplete="new-password"
+                    />
+                    {teacherForm.errors.password && (
+                      <span className="error-msg">{teacherForm.errors.password}</span>
+                    )}
+                  </div>
+                  <div className="field">
+                    <label htmlFor="tr-pin">
+                      PIN Pemindai QR {editingTeacher ? '(opsional / ganti)' : '(4–16 digit, opsional)'}
+                    </label>
+                    <input
+                      id="tr-pin"
+                      type="password"
+                      className="control-input mono"
+                      placeholder="4–16 karakter"
+                      value={teacherForm.data.kiosk_pin}
+                      onChange={(e) => teacherForm.setData('kiosk_pin', e.target.value)}
+                      minLength={4}
+                      maxLength={16}
+                      inputMode="numeric"
+                      autoComplete="new-password"
+                    />
+                    {teacherForm.errors.kiosk_pin && (
+                      <span className="error-msg">{teacherForm.errors.kiosk_pin}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {canManageTeachers && editingTeacher && !editingTeacher.account && (
+              <p className="cell-sub" style={{ margin: 0 }}>
+                Guru ini belum memiliki akun. Simpan data guru, lalu pilih tombol Buat Akun di tabel Data Guru.
+              </p>
+            )}
           </div>
           <div className="dialog-footer dialog-footer-inline">
             <button type="button" className="btn" onClick={() => setTeacherModalOpen(false)}>Batal</button>
             <button type="submit" className="btn btn-primary" disabled={teacherForm.processing}>
               <span>{teacherForm.processing ? 'Menyimpan...' : 'Simpan'}</span>
+            </button>
+          </div>
+        </form>
+      </NativeDialog>
+
+      <NativeDialog
+        open={accountModalOpen}
+        onClose={closeTeacherAccountModal}
+        title="Buat Akun Guru"
+      >
+        <form onSubmit={submitTeacherAccount}>
+          <div className="form-stack">
+            {accountTeacher && (
+              <p className="cell-sub" style={{ margin: 0 }}>
+                Buat akun untuk <strong>{accountTeacher.name}</strong>. Nama pengguna:{' '}
+                <span className="mono">{accountTeacher.nip || accountTeacher.nuptk || '-'}</span>.
+              </p>
+            )}
+            {accountTeacher && !(accountTeacher.nip || accountTeacher.nuptk) && (
+              <span className="error-msg">
+                Isi PegID atau NUPTK guru terlebih dahulu melalui menu Edit agar akun dapat dibuat.
+              </span>
+            )}
+            <div className="field">
+              <label htmlFor="acc-role">Peran Akun</label>
+              <select
+                id="acc-role"
+                className="control-input"
+                value={accountForm.data.role}
+                onChange={(e) => accountForm.setData('role', e.target.value as 'guru' | 'wali_kelas')}
+                required
+              >
+                <option value="guru">Guru</option>
+                <option value="wali_kelas">Wali Kelas</option>
+              </select>
+              {accountForm.errors.role && <span className="error-msg">{accountForm.errors.role}</span>}
+            </div>
+            <div className="grid-2">
+              <div className="field">
+                <label htmlFor="acc-password">Kata Sandi (min. 6 karakter)</label>
+                <input
+                  id="acc-password"
+                  type="password"
+                  className="control-input"
+                  value={accountForm.data.password}
+                  onChange={(e) => accountForm.setData('password', e.target.value)}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                />
+                {accountForm.errors.password && <span className="error-msg">{accountForm.errors.password}</span>}
+              </div>
+              <div className="field">
+                <label htmlFor="acc-pin">PIN Pemindai QR (opsional)</label>
+                <input
+                  id="acc-pin"
+                  type="password"
+                  className="control-input mono"
+                  placeholder="4–16 karakter"
+                  value={accountForm.data.kiosk_pin}
+                  onChange={(e) => accountForm.setData('kiosk_pin', e.target.value)}
+                  minLength={4}
+                  maxLength={16}
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                />
+                {accountForm.errors.kiosk_pin && <span className="error-msg">{accountForm.errors.kiosk_pin}</span>}
+              </div>
+            </div>
+            {accountForm.errors.username && <span className="error-msg">{accountForm.errors.username}</span>}
+          </div>
+          <div className="dialog-footer dialog-footer-inline">
+            <button type="button" className="btn" onClick={closeTeacherAccountModal}>Batal</button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={accountForm.processing || !accountTeacher || !(accountTeacher.nip || accountTeacher.nuptk)}
+            >
+              <span>{accountForm.processing ? 'Menyimpan...' : 'Simpan Akun'}</span>
             </button>
           </div>
         </form>

@@ -64,7 +64,8 @@ const DAY_LABELS: Record<number, string> = {
 
 export default function PicketSchedulePage() {
   const { props } = usePage<PicketScheduleProps>();
-  const { schedules, teachers, kegiatanOptions, schoolSetting, activeAcademicYear } = props;
+  const { auth, schedules, teachers, kegiatanOptions, schoolSetting, activeAcademicYear } = props;
+  const canManage = auth.user?.role !== 'piket';
 
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -211,6 +212,7 @@ export default function PicketSchedulePage() {
   return (
     <>
       <Head title="Jadwal Piket Guru" />
+      <style>{`@page { size: A4 portrait; margin: 12mm; }`}</style>
 
       <div className="report-page">
         <PrintReportHeader
@@ -244,15 +246,17 @@ export default function PicketSchedulePage() {
               <Printer size={18} className="icon-indigo" aria-hidden="true" />
               <span>Cetak</span>
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => openCreate(DAY_ORDER[0])}
-              disabled={teachers.length === 0}
-            >
-              <Plus size={18} aria-hidden="true" />
-              <span>Tambah Piket</span>
-            </button>
+            {canManage && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => openCreate(DAY_ORDER[0])}
+                disabled={teachers.length === 0}
+              >
+                <Plus size={18} aria-hidden="true" />
+                <span>Tambah</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -292,19 +296,21 @@ export default function PicketSchedulePage() {
                   <th scope="col" className="col-kegiatan" style={{ inlineSize: '13rem' }}>
                     Kegiatan
                   </th>
-                  <th
-                    scope="col"
-                    className="col-aksi no-print"
-                    style={{ inlineSize: '10rem', textAlign: 'right' }}
-                  >
-                    Aksi
-                  </th>
+                  {canManage && (
+                    <th
+                      scope="col"
+                      className="col-aksi no-print"
+                      style={{ inlineSize: '10rem', textAlign: 'right' }}
+                    >
+                      Aksi
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {filteredSchedules.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem' }}>
+                    <td colSpan={canManage ? 7 : 6} style={{ textAlign: 'center', padding: '1.5rem' }}>
                       {emptyLabel}
                     </td>
                   </tr>
@@ -334,32 +340,36 @@ export default function PicketSchedulePage() {
                         </div>
                       </td>
                       <td className="col-kegiatan">{row.kegiatan || '-'}</td>
-                      <td className="col-aksi no-print" style={{ textAlign: 'right' }}>
-                        <RowActionMenu
-                          ariaLabel={`Aksi jadwal piket ${row.teacherName}`}
-                          actions={[
-                            {
-                              key: 'edit',
-                              label: 'Edit',
-                              icon: (
-                                <PencilSimple
-                                  size={14}
-                                  className="icon-amber"
-                                  aria-hidden="true"
-                                />
-                              ),
-                              onClick: () => openEdit(row),
-                            },
-                            {
-                              key: 'delete',
-                              label: 'Hapus',
-                              tone: 'danger',
-                              icon: <Trash size={14} aria-hidden="true" />,
-                              onClick: () => requestDelete(row),
-                            },
-                          ]}
-                        />
-                      </td>
+                      {canManage && (
+                        <td className="col-aksi no-print" style={{ textAlign: 'right' }}>
+                          <RowActionMenu
+                            ariaLabel={`Aksi jadwal piket ${row.teacherName}`}
+                            actions={[
+                              {
+                                key: 'edit',
+                                label: 'Edit',
+                                iconOnly: true,
+                                icon: (
+                                  <PencilSimple
+                                    size={14}
+                                    className="icon-amber"
+                                    aria-hidden="true"
+                                  />
+                                ),
+                                onClick: () => openEdit(row),
+                              },
+                              {
+                                key: 'delete',
+                                label: 'Hapus',
+                                iconOnly: true,
+                                tone: 'danger',
+                                icon: <Trash size={14} aria-hidden="true" />,
+                                onClick: () => requestDelete(row),
+                              },
+                            ]}
+                          />
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}

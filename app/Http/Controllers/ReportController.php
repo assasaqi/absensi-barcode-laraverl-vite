@@ -10,6 +10,7 @@ use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\TeachingScheduleService;
 use App\Support\AttendanceSerializer;
 use App\Support\ReportFormatter;
 use Carbon\CarbonImmutable;
@@ -20,6 +21,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
+    public function __construct(private readonly TeachingScheduleService $teachingSchedule)
+    {
+    }
+
     public function daily(Request $request): Response
     {
         return $this->renderReport($request, 'daily');
@@ -84,7 +89,7 @@ class ReportController extends Controller
         $attendances = $attendancesQuery->get();
 
         $holidays = Holiday::query()
-            ->whereBetween('date', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->overlapping($monthStart->toDateString(), $monthEnd->toDateString())
             ->orderBy('date')
             ->get();
 
@@ -279,7 +284,12 @@ class ReportController extends Controller
         $format = $request->query('format') === 'pdf' ? 'pdf' : 'xlsx';
         $target = $request->query('target') === 'teacher' ? 'teacher' : 'student';
         $date = $this->sanitizeDate((string) $request->query('date', ''), $now->toDateString());
+        $dateObj = CarbonImmutable::parse($date, $timezone);
         $classId = $request->query('class_id') ? (int) $request->query('class_id') : null;
+        [$isOffDay] = $this->resolveOffDay($dateObj, $setting);
+        $scheduledTeacherIds = $target === 'teacher' && ! $isOffDay
+            ? $this->teachingSchedule->scheduledTeacherIds($dateObj)
+            : [];
 
         if ($user->role === 'wali_kelas') {
             $allowed = $user->activeHomeroomClassIds();
@@ -304,7 +314,7 @@ class ReportController extends Controller
             ]
             : null;
 
-        $dataset = $this->buildExportDataset($target, $date, $classId);
+        $dataset = $this->buildExportDataset($target, $date, $classId, $scheduledTeacherIds, $isOffDay);
 
         return ReportFormatter::downloadExport(
             setting: $setting,
@@ -337,7 +347,12 @@ class ReportController extends Controller
         $effectiveTab = $tab === 'logs' && $user->role !== 'admin' ? 'daily' : $tab;
 
         $selectedDate = $this->sanitizeDate((string) $request->query('date', ''), $today);
+        $selectedDateObj = CarbonImmutable::parse($selectedDate, $timezone);
         $target = ! $isWali && $request->query('target') === 'teacher' ? 'teacher' : 'student';
+        [$isOffDay, $offDayName] = $this->resolveOffDay($selectedDateObj, $setting);
+        $scheduledTeacherIds = $target === 'teacher' && ! $isOffDay
+            ? $this->teachingSchedule->scheduledTeacherIds($selectedDateObj)
+            : [];
 
         $classesQuery = SchoolClass::query()->with('homeroomTeacher')->orderBy('level')->orderBy('name');
         if ($isWali) {
@@ -393,6 +408,9 @@ class ReportController extends Controller
                 'target' => $target,
                 'classId' => $selectedClassId,
             ],
+            'isOffDay' => $isOffDay,
+            'offDayName' => $offDayName,
+            'scheduledTeacherIds' => $scheduledTeacherIds,
             'classes' => $classes->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
             'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false))->values(),
             'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false))->values(),
@@ -413,8 +431,13 @@ class ReportController extends Controller
      *   rightCols: list<int>,
      * }
      */
-    private function buildExportDataset(string $target, string $date, ?int $classId): array
-    {
+    private function buildExportDataset(
+        string $target,
+        string $date,
+        ?int $classId,
+        array $scheduledTeacherIds = [],
+        bool $isOffDay = false,
+    ): array {
         if ($target === 'teacher') {
             $entities = Teacher::query()->where('is_active', true)->orderBy('name')->get();
         } else {
@@ -438,12 +461,32 @@ class ReportController extends Controller
             ? ['No', 'Nama Guru', 'Jabatan', 'Masuk', 'Pulang', 'Status', 'Catatan']
             : ['No', 'Nama Siswa', 'NISN', 'L/P', 'Kelas', 'Masuk', 'Pulang', 'Status', 'Catatan'];
 
-        $counts = ['hadir' => 0, 'terlambat' => 0, 'sakit' => 0, 'izin' => 0, 'dinas' => 0, 'alpa' => 0, 'belum' => 0];
+        $counts = [
+            'hadir' => 0,
+            'terlambat' => 0,
+            'sakit' => 0,
+            'izin' => 0,
+            'dinas' => 0,
+            'alpa' => 0,
+            'belum' => 0,
+            'tidak_ada_jadwal' => 0,
+            'libur' => 0,
+        ];
         $rows = [];
         foreach ($entities as $idx => $entity) {
             $att = $attMap->get($entity->id);
+            $hasTeachingSchedule = $target !== 'teacher'
+                || in_array((int) $entity->id, $scheduledTeacherIds, true);
+            $statusLabel = ReportFormatter::statusLabel($att?->status);
+
             if ($att && isset($counts[$att->status])) {
                 $counts[$att->status]++;
+            } elseif ($isOffDay) {
+                $counts['libur']++;
+                $statusLabel = 'Libur';
+            } elseif ($target === 'teacher' && ! $hasTeachingSchedule) {
+                $counts['tidak_ada_jadwal']++;
+                $statusLabel = 'Tidak Ada Jadwal';
             } else {
                 $counts['belum']++;
             }
@@ -455,7 +498,7 @@ class ReportController extends Controller
                     $entity->positionLabel(),
                     $att?->check_in ?: '-',
                     $att?->check_out ?: '-',
-                    ReportFormatter::statusLabel($att?->status),
+                    $statusLabel,
                     $att?->notes ?: '-',
                 ];
             } else {
@@ -467,7 +510,7 @@ class ReportController extends Controller
                     $entity->schoolClass?->name ?? '-',
                     $att?->check_in ?: '-',
                     $att?->check_out ?: '-',
-                    ReportFormatter::statusLabel($att?->status),
+                    $statusLabel,
                     $att?->notes ?: '-',
                 ];
             }
@@ -482,11 +525,17 @@ class ReportController extends Controller
         if ($target === 'teacher') {
             $summaryParts[] = 'Dinas Luar: '.$counts['dinas'];
         }
+        if ($counts['libur'] > 0) {
+            $summaryParts[] = 'Libur: '.$counts['libur'];
+        }
         $summaryParts[] = 'Alpa: '.$counts['alpa'];
+        if ($target === 'teacher') {
+            $summaryParts[] = 'Tidak Ada Jadwal: '.$counts['tidak_ada_jadwal'];
+        }
         $summaryParts[] = 'Belum Absen: '.$counts['belum'];
 
         return [
-            'title' => 'Laporan Kehadiran Harian',
+            'title' => 'Riwayat Kehadiran Harian',
             'periodLabel' => 'Tanggal: '.ReportFormatter::formatDate($date),
             'headers' => $headers,
             'rows' => $rows,
@@ -495,6 +544,20 @@ class ReportController extends Controller
             'centerCols' => $target === 'teacher' ? [0, 3, 4] : [0, 3, 5, 6],
             'rightCols' => [],
         ];
+    }
+
+    /**
+     * Hari libur (nasional/sekolah) atau hari non-operasional dianggap hari libur.
+     *
+     * @return array{0: bool, 1: ?string}
+     */
+    private function resolveOffDay(CarbonImmutable $date, SchoolSetting $setting): array
+    {
+        $holiday = Holiday::query()->activeOn($date->toDateString())->first();
+        $operationalDays = array_map('intval', $setting->operational_days ?? [1, 2, 3, 4, 5]);
+        $isOffDay = $holiday !== null || ! in_array($date->dayOfWeekIso, $operationalDays, true);
+
+        return [$isOffDay, $holiday?->name];
     }
 
     private function sanitizeDate(string $value, string $fallback): string

@@ -20,12 +20,32 @@ class RoleMiddleware
             return redirect()->route('login');
         }
 
-        if ($roles !== [] && ! in_array($user->role, $roles, true)) {
-            if ($request->expectsJson() || $request->is('api/*')) {
-                return response()->json(['message' => 'Akses ditolak untuk peran Anda.'], 403);
+        if ($roles !== []) {
+            $allowed = false;
+
+            foreach ($roles as $role) {
+                if ($role === 'waka_kurikulum') {
+                    if ($user->isWakaKurikulum()) {
+                        $allowed = true;
+                        break;
+                    }
+
+                    continue;
+                }
+
+                if ($user->role === $role) {
+                    $allowed = true;
+                    break;
+                }
             }
 
-            abort(403, 'Akses ditolak untuk peran Anda.');
+            if (! $allowed) {
+                if ($request->expectsJson() || $request->is('api/*')) {
+                    return response()->json(['message' => 'Akses ditolak untuk peran Anda.'], 403);
+                }
+
+                abort(403, 'Akses ditolak untuk peran Anda.');
+            }
         }
 
         return $next($request);

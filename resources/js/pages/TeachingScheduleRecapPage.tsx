@@ -55,7 +55,8 @@ function buildSearchText(row: RecapRow): string {
 
 export default function TeachingScheduleRecapPage() {
   const { props } = usePage<TeachingScheduleRecapProps>();
-  const { recap, schoolSetting, activeAcademicYear } = props;
+  const { auth, recap, schoolSetting, activeAcademicYear } = props;
+  const isPiket = auth.user?.role === 'piket';
   const [search, setSearch] = useState('');
 
   const filteredRecap = useMemo(() => {
@@ -97,6 +98,7 @@ export default function TeachingScheduleRecapPage() {
   return (
     <>
       <Head title="Rekap Jadwal Mengajar" />
+      <style>{`@page { size: A4 portrait; margin: 12mm; }`}</style>
 
       <div className="report-page">
         <PrintReportHeader
@@ -109,13 +111,15 @@ export default function TeachingScheduleRecapPage() {
           <div className="schedule-page-title-row">
             <h1 className="page-title">Rekap Jadwal Mengajar</h1>
           </div>
-          <div className="page-actions">
-            <Link href="/teaching-schedules" className="btn btn-sm">
-              <md-ripple />
-              <ArrowLeft size={16} aria-hidden="true" />
-              <span>Jadwal Mengajar</span>
-            </Link>
-          </div>
+          {!isPiket && (
+            <div className="page-actions">
+              <Link href="/teaching-schedules" className="btn btn-sm">
+                <md-ripple />
+                <ArrowLeft size={16} aria-hidden="true" />
+                <span>Jadwal Mengajar</span>
+              </Link>
+            </div>
+          )}
         </div>
 
         <section className="panel-table">
@@ -163,7 +167,6 @@ export default function TeachingScheduleRecapPage() {
               <colgroup>
                 <col style={{ width: '3.5rem' }} />
                 <col style={{ width: '21%' }} />
-                <col style={{ width: '10.5rem' }} />
                 <col />
                 <col style={{ width: '7.5rem' }} />
                 <col style={{ width: '10rem' }} />
@@ -172,7 +175,6 @@ export default function TeachingScheduleRecapPage() {
                 <tr>
                   <th scope="col">No</th>
                   <th scope="col">Nama Guru</th>
-                  <th scope="col">PegID</th>
                   <th scope="col">Kelas yang Diajar</th>
                   <th scope="col" className="col-num-center">
                     Jumlah Kelas
@@ -185,7 +187,7 @@ export default function TeachingScheduleRecapPage() {
               <tbody>
                 {filteredRecap.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '1.5rem' }}>
+                    <td colSpan={5} style={{ textAlign: 'center', padding: '1.5rem' }}>
                       {recap.length === 0
                         ? 'Belum ada data guru untuk direkap.'
                         : 'Tidak ada guru yang cocok dengan pencarian.'}
@@ -205,8 +207,8 @@ export default function TeachingScheduleRecapPage() {
                           )}
                         </div>
                         <div className="cell-sub">{row.teacherPosition}</div>
+                        <div className="cell-sub recap-pegid">PegID: {row.teacherNip || '-'}</div>
                       </td>
-                      <td className="num recap-pegid">{row.teacherNip || '-'}</td>
                       <td className="recap-classes-cell">
                         {row.classes.length === 0 ? (
                           <span className="recap-empty">Belum ada jadwal mengajar.</span>
@@ -250,7 +252,7 @@ export default function TeachingScheduleRecapPage() {
               {filteredRecap.length > 0 && (
                 <tfoot>
                   <tr className="table-summary-row">
-                    <td colSpan={3}>Total ({filteredSummary.teacherCount} guru)</td>
+                    <td colSpan={2}>Total ({filteredSummary.teacherCount} guru)</td>
                     <td>{filteredSummary.classCount} kelas diajar</td>
                     <td className="col-num-center">{filteredSummary.totalClassSlots}</td>
                     <td className="col-num-right">

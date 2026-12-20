@@ -15,6 +15,7 @@ import { StatusTag } from '../components/StatusTag';
 import {
   formatDisplayDate,
   formatDisplayMonth,
+  getIsoWeekday,
 } from '../services/date';
 import { teacherToneStyle } from '../services/scheduleColor';
 import {
@@ -51,6 +52,8 @@ interface GuruPageProps extends SharedPageProps {
   };
   todayAttendance: AttendanceRecord | null;
   monthAttendances: AttendanceRecord[];
+  isTodayOff?: boolean;
+  todayHolidayName?: string | null;
 }
 
 const SCHEDULE_DAYS = [1, 2, 3, 4, 5, 6] as const;
@@ -111,6 +114,8 @@ export default function GuruPage() {
     filters,
     todayAttendance,
     monthAttendances,
+    isTodayOff = false,
+    todayHolidayName = null,
   } = props;
 
   const [tab, setTab] = useState<GuruTab>(activeReportTab || 'daily');
@@ -141,6 +146,17 @@ export default function GuruPage() {
   );
 
   const scheduleRows = teachingSchedules ?? [];
+  const hasTeachingScheduleToday = useMemo(() => {
+    const todayWeekday = getIsoWeekday(today);
+    return (teachingSchedules ?? []).some((row) => Number(row.dayOfWeek) === todayWeekday);
+  }, [teachingSchedules, today]);
+  const todayStatusLabel = todayAttendance
+    ? TODAY_STATUS_LABELS[todayAttendance.status]
+    : isTodayOff
+      ? 'Libur'
+      : hasTeachingScheduleToday
+        ? 'Belum Absen'
+        : 'Tidak Ada Jadwal';
   const teacherChipStyle = useMemo(() => teacherToneStyle(teacher.id), [teacher.id]);
   const picketDaySet = useMemo(
     () => new Set((picketSchedules ?? []).map((row) => row.dayOfWeek)),
@@ -241,6 +257,7 @@ export default function GuruPage() {
   return (
     <>
       <Head title={tab === 'schedule' ? 'Jadwal Mengajar' : 'Presensi Saya'} />
+      <style>{`@page { size: A4 ${tab === 'schedule' ? 'landscape' : 'portrait'}; margin: 12mm; }`}</style>
 
       <div className="report-page">
         <PrintReportHeader
@@ -264,8 +281,12 @@ export default function GuruPage() {
                 <UserCheck size={18} aria-hidden="true" />
               </span>
             </div>
-            <div className="stat-value" style={{ fontSize: '1.35rem' }}>
-              {todayAttendance ? TODAY_STATUS_LABELS[todayAttendance.status] : 'Belum Absen'}
+            <div
+              className="stat-value"
+              style={{ fontSize: '1.35rem' }}
+              title={isTodayOff && todayHolidayName ? todayHolidayName : undefined}
+            >
+              {todayStatusLabel}
             </div>
             {todayAttendance && (
               <div className="stat-meta num">
