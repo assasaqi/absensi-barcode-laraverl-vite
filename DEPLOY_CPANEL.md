@@ -10,7 +10,7 @@ Pastikan server cPanel memenuhi syarat berikut:
 
 - **PHP versi ≥ 8.3** (atur di menu **Select PHP Version** atau **MultiPHP Manager**) dengan **OPcache aktif**.
 - **Ekstensi PHP aktif:** `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `gd` *(wajib untuk cetak QR PDF)*, `dom`, `xml`, dan `zip` *(untuk ekspor/impor `.xlsx` native; jika mati otomatis fallback `.csv`)*.
-- **SSL / HTTPS aktif** (AutoSSL / Let's Encrypt) — **wajib** agar kamera QR (`getUserMedia`) dan *Screen Wake Lock* di layar Kiosk dapat digunakan.
+- **SSL / HTTPS aktif** (AutoSSL / Let's Encrypt) — **wajib** agar kamera QR (`getUserMedia`) dan *Screen Wake Lock* di layar Kiosk dapat digunakan, sekaligus menjadi syarat tombol **Install** PWA muncul.
 - **Database MySQL / MariaDB** + user database dengan hak akses **ALL PRIVILEGES**.
 
 ---
@@ -41,6 +41,8 @@ Pastikan server cPanel memenuhi syarat berikut:
 ## 3. Penempatan File di cPanel
 
 > **Penting:** Jangan menaruh folder kode Laravel (`.env`, `app/`, `vendor/`) langsung di dalam `public_html` agar tidak dapat diakses lewat browser.
+>
+> **Berkas PWA:** pastikan seluruh isi folder `public/` ikut terunggah — khususnya `site.webmanifest`, `sw.js`, `offline.html`, folder `icons/`, `apple-touch-icon.png`, dan favicon. Pemasangan di subfolder (mis. `domain.com/absen`) tidak didukung karena manifest memakai path absolut (`/`).
 
 ### Opsi A — Subdomain (Disarankan, mis. `absensi.sekolahanda.sch.id`)
 1. Unggah dan ekstrak file `.zip` ke `/home/USER_CPANEL/absen-qrcode`.
@@ -79,7 +81,7 @@ Pastikan server cPanel memenuhi syarat berikut:
    php artisan optimize
    ```
    *(Catatan: tidak perlu menjalankan `php artisan storage:link` karena logo sekolah dilayani melalui rute aman `/school-logo`. `php artisan optimize` sekarang berhasil penuh termasuk `route:cache`, `config:cache`, dan `view:cache`.)*
-5. Pastikan `public/.htaccess` ikut terunggah. File ini sudah mengatur cache 1 tahun untuk aset ber-hash di `public/build/assets/` serta kompresi gzip/brotli. Di cPanel, pastikan modul `mod_headers`, `mod_deflate`, dan (jika tersedia) `mod_brotli` aktif.
+5. Pastikan `public/.htaccess` ikut terunggah. File ini sudah mengatur cache 1 tahun untuk aset ber-hash di `public/build/assets/`, kompresi gzip/brotli, MIME `application/manifest+json` untuk `.webmanifest`, dan `Cache-Control: no-cache` untuk `sw.js`. Di cPanel, pastikan modul `mod_headers`, `mod_mime`, `mod_deflate`, dan (jika tersedia) `mod_brotli` aktif.
 6. Setelah `ProductionSeeder` selesai, hapus baris `INIT_ADMIN_PASSWORD` dan `INIT_ADMIN_KIOSK_PIN` dari file `.env`.
 
 ### Update aplikasi di server (setelah unggah ZIP update)
@@ -113,3 +115,4 @@ Agar penutupan harian otomatis (pukul 17:00 sesuai zona waktu di **Pengaturan �
 - [ ] Buka **Pengaturan → Akun & PIN Kiosk** untuk membuat akun **Petugas Piket** dan **Wali Kelas** serta mengganti password/PIN awal.
 - [ ] Buka **Data Master & QR** untuk menambahkan Kelas, Guru, dan Siswa (atau impor via Excel/CSV), lalu uji **Unduh PDF Kartu QR**.
 - [ ] Buka **Kiosk Scanner** menggunakan akun `piket`, aktifkan kamera, dan uji pemindaian QR.
+- [ ] Uji PWA: buka DevTools → **Application** → **Manifest** (nama, ikon 192/512, `display: standalone`) dan **Service Workers** (`/sw.js` berstatus *activated*, scope `/`). Muat ulang halaman, lalu pastikan tombol **Install** muncul di address bar Chrome/Edge. Pastikan `https://domain-anda/site.webmanifest` mengembalikan `Content-Type: application/manifest+json` dan `https://domain-anda/sw.js` mengembalikan `Cache-Control: no-cache`.

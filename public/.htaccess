@@ -32,6 +32,18 @@
     Header set Cache-Control "public, max-age=31536000, immutable" env=immutable_asset
 </IfModule>
 
+# Tipe MIME untuk manifest PWA (beberapa Apache belum mengenal .webmanifest)
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+</IfModule>
+
+# Service worker selalu divalidasi ulang agar pembaruan aplikasi cepat terdeteksi
+<IfModule mod_headers.c>
+    <Files "sw.js">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+    </Files>
+</IfModule>
+
 # Kompresi teks (gzip/brotli) untuk HTML, CSS, JS, JSON, XML, SVG
 <IfModule mod_deflate.c>
     AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json application/xml image/svg+xml

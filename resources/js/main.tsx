@@ -41,3 +41,11 @@ createInertiaApp({
     delay: 120,
   },
 });
+
+// Registrasi service worker untuk dukungan install PWA & cache aset statis.
+// Bersifat opsional: jika gagal/tidak didukung, aplikasi tetap berjalan normal.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
+  });
+}

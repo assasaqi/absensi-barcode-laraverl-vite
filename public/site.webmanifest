@@ -1,7 +1,9 @@
 {
+  "id": "/",
   "name": "PresensiQR",
   "short_name": "PresensiQR",
   "description": "Sistem presensi QR terpadu guru dan siswa",
+  "lang": "id",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

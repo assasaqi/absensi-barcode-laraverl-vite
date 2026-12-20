@@ -196,6 +196,26 @@ php artisan optimize
 
 ---
 
+## PWA & Tombol Install
+
+Aplikasi sudah dapat dipasang (*install*) sebagai aplikasi di desktop/HP melalui tombol **Install** di Chrome/Edge atau **Add to Home Screen** di Safari.
+
+- `public/site.webmanifest` — nama, ikon 192×192 dan 512×512 (termasuk `maskable`), `display: standalone`, `start_url: "/"`.
+- `public/sw.js` — service worker yang terdaftar di scope `/`; meng-cache aset statis `/build/assets/` dan ikon, tetapi **tidak** meng-cache halaman terautentikasi maupun API presensi.
+- `public/offline.html` — halaman statis yang tampil saat koneksi terputus.
+- Pendaftaran service worker ada di `resources/js/main.tsx` dan bersifat opsional (jika gagal/tidak didukung, aplikasi tetap berjalan normal).
+- `public/.htaccess` mengatur MIME `application/manifest+json` untuk `.webmanifest` dan `Cache-Control: no-cache` untuk `sw.js`.
+
+Syarat agar tombol Install muncul saat produksi:
+
+1. Diakses lewat **HTTPS**.
+2. Dipasang di **root domain/subdomain** (bukan subfolder), karena manifest memakai path absolut.
+3. File `site.webmanifest`, `sw.js`, `offline.html`, folder `icons/`, `apple-touch-icon.png`, dan favicon ikut terunggah.
+
+Karena data presensi tidak di-cache, aplikasi tetap membutuhkan koneksi ke server agar bisa digunakan.
+
+---
+
 ## Struktur Proyek Singkat
 
 ```text
