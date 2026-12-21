@@ -21,14 +21,14 @@ class DashboardController extends Controller
 {
     public function index(Request $request): Response
     {
-        /** @var User $user */
+        /** @var User|null $user */
         $user = $request->user();
         $setting = SchoolSetting::current();
         $timezone = $setting->timezone ?: 'Asia/Jakarta';
         $today = CarbonImmutable::now($timezone)->toDateString();
         $activeYear = AcademicYear::current();
-        $homeroomClassIds = $user->activeHomeroomClassIds();
-        $isWali = $user->role === 'wali_kelas';
+        $homeroomClassIds = $user ? $user->activeHomeroomClassIds() : [];
+        $isWali = $user?->role === 'wali_kelas';
 
         $classesQuery = SchoolClass::query()->orderBy('level')->orderBy('name');
         if ($activeYear) {

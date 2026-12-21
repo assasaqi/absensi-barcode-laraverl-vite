@@ -12,6 +12,7 @@ import {
   List,
   LockKey,
   QrCode,
+  SignIn,
   SignOut,
   Student,
   UsersThree,
@@ -539,7 +540,33 @@ export function AppTopbar({
   const currentUser = props.auth.user;
   const { roleLabel, initials } = useNavModel();
 
-  if (!currentUser) return null;
+  if (!currentUser) {
+    return (
+      <header className="topbar no-print">
+        <div className="topbar-inner">
+          <div className="topbar-left">
+            <Link href="/" className="guest-brand">
+              <img
+                src={brandLogoHorizontal}
+                alt="PresensiQR"
+                className="mobile-brand-logo"
+                width={900}
+                height={300}
+              />
+            </Link>
+          </div>
+
+          <div className="topbar-actions">
+            <Link href="/login" className="btn btn-primary btn-sm">
+              <md-ripple />
+              <SignIn size={16} aria-hidden="true" />
+              <span>Masuk</span>
+            </Link>
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   const isKioskPage = url.split('?')[0].startsWith('/kiosk');
 

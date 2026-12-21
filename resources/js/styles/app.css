@@ -107,8 +107,15 @@
     background: var(--bg-sidebar);
   }
 
-  .app-shell[data-kiosk-locked='true'] {
+  .app-shell[data-kiosk-locked='true'],
+  .app-shell[data-guest='true'] {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .guest-brand {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
   }
 
   .app-sidebar {
