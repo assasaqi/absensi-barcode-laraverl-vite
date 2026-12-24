@@ -5,6 +5,7 @@ import {
   ClockCounterClockwise,
   ListMagnifyingGlass,
   MagnifyingGlass,
+  MapPin,
   PencilSimple,
   PlusCircle,
 } from '@phosphor-icons/react';
@@ -20,6 +21,7 @@ import {
   MONTH_SHORT,
   formatDisplayDateLong,
 } from '../services/date';
+import { usePicketLocation } from '../services/geolocation';
 import {
   AttendanceLog,
   AttendanceRecord,
@@ -41,6 +43,7 @@ interface ReportFilters {
 interface ReportsProps extends SharedPageProps {
   activeReportTab: ReportTab;
   today: string;
+  actionsLocked?: boolean;
   filters?: ReportFilters;
   isOffDay?: boolean;
   offDayName?: string | null;
@@ -184,6 +187,7 @@ export default function ReportsPage() {
     schoolSetting,
     activeReportTab,
     today,
+    actionsLocked = false,
     filters,
     isOffDay = false,
     offDayName = null,
@@ -198,7 +202,13 @@ export default function ReportsPage() {
   const isAdmin = auth.user?.role === 'admin';
   const isPiket = auth.user?.role === 'piket';
   const isWali = auth.user?.role === 'wali_kelas';
-  const canManageAttendance = isAdmin || isPiket;
+  const locationRestrictionActive = isPiket && Boolean(schoolSetting?.piketLocationEnabled);
+  const picketLocation = usePicketLocation({
+    enabled: locationRestrictionActive,
+    locationConfigured: schoolSetting?.locationConfigured,
+    radiusMeters: schoolSetting?.locationRadiusMeters,
+  });
+  const canManageAttendance = (isAdmin || isPiket) && !actionsLocked;
 
   const tab: ReportTab = activeReportTab === 'logs' ? 'logs' : 'daily';
   const [target, setTarget] = useState<AttendableType>(filters?.target ?? 'student');
@@ -380,7 +390,7 @@ export default function ReportsPage() {
     }
   };
 
-  const submitAttendanceForm = (event: FormEvent<HTMLFormElement>) => {
+  const submitAttendanceForm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!attendanceDialog) return;
 
@@ -388,6 +398,35 @@ export default function ReportsPage() {
     if (requiresNote(formStatus) && trimmed === '') {
       setFormError('Catatan wajib diisi untuk status Sakit, Izin, atau Dinas Luar.');
       return;
+    }
+
+    let locationPayload: { latitude?: number; longitude?: number } = {};
+    if (locationRestrictionActive) {
+      let currentStatus = picketLocation.status;
+      let coords = picketLocation.coords;
+      let errMsg = picketLocation.errorMessage;
+
+      if (currentStatus !== 'ready' || !coords) {
+        const refreshed = await picketLocation.refreshLocation();
+        if (refreshed) {
+          currentStatus = refreshed.status;
+          coords = refreshed.coords;
+          errMsg = refreshed.errorMessage;
+        }
+      }
+
+      if (currentStatus !== 'ready' || !coords) {
+        setFormError(
+          errMsg ??
+            'Lokasi GPS wajib diaktifkan di area madrasah untuk Petugas Piket sebelum mencatat presensi.',
+        );
+        return;
+      }
+
+      locationPayload = {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+      };
     }
 
     setSavingAttendance(true);
@@ -405,7 +444,7 @@ export default function ReportsPage() {
     if (attendanceDialog.mode === 'notes') {
       router.patch(
         `/attendances/${attendanceDialog.attendanceId}/notes`,
-        { notes: trimmed },
+        { notes: trimmed, ...locationPayload },
         {
           preserveScroll: true,
           preserveState: true,
@@ -430,6 +469,7 @@ export default function ReportsPage() {
           attendable_id: attendanceDialog.entityId,
           status: formStatus,
           notes: trimmed,
+          ...locationPayload,
         },
         {
           preserveScroll: true,
@@ -454,6 +494,7 @@ export default function ReportsPage() {
         check_out: formCheckOut,
         notes: trimmed,
         reason: 'Edit kehadiran dari riwayat harian',
+        ...locationPayload,
       },
       {
         preserveScroll: true,
@@ -589,6 +630,45 @@ export default function ReportsPage() {
             <h1 className="page-title">{pageHeading}</h1>
           </div>
         </div>
+
+        {tab === 'daily' && locationRestrictionActive && canManageAttendance && (
+          <div
+            className="feedback-card no-print"
+            data-tone={
+              picketLocation.status === 'ready'
+                ? 'ok'
+                : picketLocation.status === 'checking'
+                  ? 'info'
+                  : 'err'
+            }
+            role={picketLocation.status === 'ready' || picketLocation.status === 'checking' ? 'status' : 'alert'}
+            style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', flex: '1 1 240px' }}>
+              <MapPin size={18} weight="fill" aria-hidden="true" />
+              <span>
+                {picketLocation.status === 'ready' &&
+                  `Lokasi GPS aktif (${picketLocation.distanceMeters} m dari madrasah · batas ${schoolSetting?.locationRadiusMeters ?? 100} m).`}
+                {picketLocation.status === 'checking' && 'Memverifikasi lokasi GPS perangkat...'}
+                {(picketLocation.status === 'out_of_range' ||
+                  picketLocation.status === 'error' ||
+                  picketLocation.status === 'not_configured') &&
+                  (picketLocation.errorMessage ?? 'Lokasi GPS belum memenuhi syarat area madrasah.')}
+              </span>
+            </div>
+            {picketLocation.status !== 'not_configured' && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void picketLocation.refreshLocation()}
+                disabled={picketLocation.status === 'checking'}
+              >
+                <ArrowsClockwise size={14} aria-hidden="true" />
+                <span>{picketLocation.status === 'checking' ? 'Memeriksa...' : 'Cek Ulang Lokasi'}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {tab === 'daily' && (
           <section className="panel-table">
@@ -930,7 +1010,6 @@ export default function ReportsPage() {
               className="btn btn-primary"
               disabled={savingAttendance}
             >
-              <md-ripple />
               <span>{savingAttendance ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
           </>
@@ -956,7 +1035,6 @@ export default function ReportsPage() {
                   value={formStatus}
                   onChange={(e) => handleFormStatusChange(e.target.value as AttendanceRecord['status'])}
                   disabled={savingAttendance}
-                  autoFocus
                 >
                   {dialogStatusOptions.map((option) => (
                     <option key={option.value} value={option.value}>

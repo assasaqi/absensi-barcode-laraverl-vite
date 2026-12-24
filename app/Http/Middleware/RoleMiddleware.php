@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
@@ -13,11 +14,21 @@ class RoleMiddleware
         $user = $request->user();
 
         if (! $user || ! $user->is_active) {
+            if ($user) {
+                Auth::logout();
+                if ($request->hasSession()) {
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+                }
+            }
+
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json(['message' => 'Tidak terautentikasi atau akun nonaktif.'], 401);
             }
 
-            return redirect()->route('login');
+            return redirect()->route('login')->withErrors([
+                'username' => 'Akun Anda sedang nonaktif. Hubungi Super Admin.',
+            ]);
         }
 
         if ($roles !== []) {

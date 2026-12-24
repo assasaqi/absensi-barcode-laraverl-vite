@@ -1,5 +1,4 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import QRCode from 'qrcode';
 import {
   ArrowsClockwise,
   CaretLeft,
@@ -457,23 +456,28 @@ export default function MasterDataPage() {
     let cancelled = false;
     setPrintQrCodes({});
     const tokens = Array.from(new Set(cardEntities.map((c) => c.qrToken)));
-    Promise.all(
-      tokens.map(async (token) => {
-        try {
-          const url = await QRCode.toDataURL(token, {
-            width: 320,
-            margin: 1,
-            errorCorrectionLevel: 'M',
-          });
-          return [token, url] as const;
-        } catch {
-          return [token, ''] as const;
-        }
-      }),
-    ).then((entries) => {
-      if (cancelled) return;
-      setPrintQrCodes(Object.fromEntries(entries));
-    });
+    import('qrcode')
+      .then(({ default: QRCode }) =>
+        Promise.all(
+          tokens.map(async (token) => {
+            try {
+              const url = await QRCode.toDataURL(token, {
+                width: 320,
+                margin: 1,
+                errorCorrectionLevel: 'M',
+              });
+              return [token, url] as const;
+            } catch {
+              return [token, ''] as const;
+            }
+          }),
+        ),
+      )
+      .then((entries) => {
+        if (cancelled) return;
+        setPrintQrCodes(Object.fromEntries(entries));
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -558,7 +562,6 @@ export default function MasterDataPage() {
                   aria-label="Unduh Template Excel Siswa"
                   title="Template Excel"
                 >
-                  <md-ripple />
                   <DownloadSimple size={20} className="icon-green" aria-hidden="true" />
                 </a>
 
@@ -576,7 +579,6 @@ export default function MasterDataPage() {
                   aria-label="Impor Excel atau CSV Siswa"
                   title="Impor Excel/CSV"
                 >
-                  <md-ripple />
                   <UploadSimple size={20} className="icon-teal" aria-hidden="true" />
                 </button>
 
@@ -587,7 +589,6 @@ export default function MasterDataPage() {
                   aria-label="Tambah"
                   title="Tambah"
                 >
-                  <md-ripple />
                   <Plus size={20} aria-hidden="true" />
                 </button>
               </div>
@@ -746,7 +747,6 @@ export default function MasterDataPage() {
                     aria-label="Unduh Template Excel Guru"
                     title="Template Excel"
                   >
-                    <md-ripple />
                     <DownloadSimple size={20} className="icon-green" aria-hidden="true" />
                   </a>
 
@@ -764,7 +764,6 @@ export default function MasterDataPage() {
                     aria-label="Impor Excel atau CSV Guru"
                     title="Impor Excel/CSV"
                   >
-                    <md-ripple />
                     <UploadSimple size={20} className="icon-teal" aria-hidden="true" />
                   </button>
 
@@ -775,7 +774,6 @@ export default function MasterDataPage() {
                     aria-label="Tambah"
                     title="Tambah"
                   >
-                    <md-ripple />
                     <Plus size={20} aria-hidden="true" />
                   </button>
                 </div>
@@ -967,7 +965,6 @@ export default function MasterDataPage() {
                   aria-label="Tambah"
                   title="Tambah"
                 >
-                  <md-ripple />
                   <Plus size={20} aria-hidden="true" />
                 </button>
               </div>
@@ -1114,7 +1111,6 @@ export default function MasterDataPage() {
                   aria-label="Pratinjau PDF Kartu QR"
                   title="Pratinjau PDF Kartu QR"
                 >
-                  <md-ripple />
                   <FilePdf size={20} className="icon-red" aria-hidden="true" />
                 </button>
               </div>
@@ -1444,7 +1440,7 @@ export default function MasterDataPage() {
                 <div className="grid-2">
                   <div className="field">
                     <label htmlFor="tr-password">
-                      {editingTeacher ? 'Kata Sandi Baru (kosongkan jika tidak diubah)' : 'Kata Sandi (min. 6 karakter)'}
+                      {editingTeacher ? 'Kata Sandi Baru (kosongkan jika tidak diubah)' : 'Kata Sandi (min. 8 karakter)'}
                     </label>
                     <input
                       id="tr-password"
@@ -1453,7 +1449,7 @@ export default function MasterDataPage() {
                       value={teacherForm.data.password}
                       onChange={(e) => teacherForm.setData('password', e.target.value)}
                       required={!editingTeacher}
-                      minLength={6}
+                      minLength={8}
                       autoComplete="new-password"
                     />
                     {teacherForm.errors.password && (
@@ -1462,16 +1458,16 @@ export default function MasterDataPage() {
                   </div>
                   <div className="field">
                     <label htmlFor="tr-pin">
-                      PIN Pemindai QR {editingTeacher ? '(opsional / ganti)' : '(4–16 digit, opsional)'}
+                      PIN Pemindai QR {editingTeacher ? '(opsional / ganti)' : '(6–16 digit, opsional)'}
                     </label>
                     <input
                       id="tr-pin"
                       type="password"
                       className="control-input mono"
-                      placeholder="4–16 karakter"
+                      placeholder="6–16 karakter"
                       value={teacherForm.data.kiosk_pin}
                       onChange={(e) => teacherForm.setData('kiosk_pin', e.target.value)}
-                      minLength={4}
+                      minLength={6}
                       maxLength={16}
                       inputMode="numeric"
                       autoComplete="new-password"
@@ -1533,7 +1529,7 @@ export default function MasterDataPage() {
             </div>
             <div className="grid-2">
               <div className="field">
-                <label htmlFor="acc-password">Kata Sandi (min. 6 karakter)</label>
+                <label htmlFor="acc-password">Kata Sandi (min. 8 karakter)</label>
                 <input
                   id="acc-password"
                   type="password"
@@ -1541,7 +1537,7 @@ export default function MasterDataPage() {
                   value={accountForm.data.password}
                   onChange={(e) => accountForm.setData('password', e.target.value)}
                   required
-                  minLength={6}
+                  minLength={8}
                   autoComplete="new-password"
                 />
                 {accountForm.errors.password && <span className="error-msg">{accountForm.errors.password}</span>}
@@ -1552,10 +1548,10 @@ export default function MasterDataPage() {
                   id="acc-pin"
                   type="password"
                   className="control-input mono"
-                  placeholder="4–16 karakter"
+                  placeholder="6–16 karakter"
                   value={accountForm.data.kiosk_pin}
                   onChange={(e) => accountForm.setData('kiosk_pin', e.target.value)}
-                  minLength={4}
+                  minLength={6}
                   maxLength={16}
                   inputMode="numeric"
                   autoComplete="new-password"

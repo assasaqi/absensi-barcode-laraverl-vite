@@ -63,16 +63,23 @@ class User extends Authenticatable
             return false;
         }
 
-        $this->loadMissing('teacher');
-        $target = mb_strtolower(Teacher::ADDITIONAL_TASK_WAKA_KURIKULUM);
+        return (bool) Cache::rememberForever(
+            Teacher::wakaCacheKey((int) $this->teacher_id),
+            function (): bool {
+                $teacher = $this->relationLoaded('teacher')
+                    ? $this->teacher
+                    : Teacher::query()->select(['id', 'additional_tasks'])->find($this->teacher_id);
+                $target = mb_strtolower(Teacher::ADDITIONAL_TASK_WAKA_KURIKULUM);
 
-        foreach ($this->teacher?->additionalTaskLabels() ?? [] as $task) {
-            if (mb_strtolower($task) === $target) {
-                return true;
-            }
-        }
+                foreach ($teacher?->additionalTaskLabels() ?? [] as $task) {
+                    if (mb_strtolower($task) === $target) {
+                        return true;
+                    }
+                }
 
-        return false;
+                return false;
+            },
+        );
     }
 
     /**

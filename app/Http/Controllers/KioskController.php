@@ -24,17 +24,26 @@ class KioskController extends Controller
         $timezone = $setting->timezone ?: 'Asia/Jakarta';
         $today = CarbonImmutable::now($timezone)->toDateString();
 
-        $teachers = Teacher::query()->orderBy('name')->get();
-        $classes = SchoolClass::query()->orderBy('name')->get();
-        $students = Student::query()->orderBy('name')->get();
+        $teachers = Teacher::query()
+            ->select(['id', 'name', 'position', 'is_active'])
+            ->orderBy('name')
+            ->get();
+        $classes = SchoolClass::query()
+            ->select(['id', 'academic_year_id', 'name', 'level', 'homeroom_teacher_id'])
+            ->orderBy('name')
+            ->get();
+        $students = Student::query()
+            ->select(['id', 'name', 'gender', 'class_id', 'is_active'])
+            ->orderBy('name')
+            ->get();
         $attendances = $this->getTodayAttendances($today, $request->user());
 
         return Inertia::render('KioskPage', [
             'today' => $today,
-            // Never expose qrToken to Kiosk UI
-            'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false))->values(),
+            // Never expose qrToken or personal contact numbers to Kiosk UI
+            'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false, includeContact: false))->values(),
             'classes' => $classes->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
-            'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false))->values(),
+            'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false, includeContact: false))->values(),
             'todayAttendances' => $attendances,
         ]);
     }
@@ -43,32 +52,115 @@ class KioskController extends Controller
     {
         $validated = $request->validate([
             'qr_token' => ['required', 'string', 'max:128'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ]);
+
+        $locationError = SchoolSetting::current()->verifyActorLocation(
+            $request->user(),
+            $validated['latitude'] ?? null,
+            $validated['longitude'] ?? null,
+        );
+
+        if ($locationError !== null) {
+            return response()->json([
+                'httpStatus' => 422,
+                'code' => $locationError['code'],
+                'tone' => 'err',
+                'headline' => match ($locationError['code']) {
+                    'LOCATION_NOT_CONFIGURED' => 'Lokasi Madrasah Belum Diatur',
+                    'LOCATION_OUT_OF_RANGE' => 'Lokasi Di Luar Area Madrasah',
+                    default => 'Lokasi GPS Diperlukan',
+                },
+                'message' => $locationError['message'],
+                'entityType' => null,
+                'entityName' => null,
+                'attendanceStatus' => null,
+                'scanTime' => null,
+            ], 422);
+        }
 
         $result = $scanService->processScan($validated['qr_token'], $request->user());
 
         return response()->json($result, $result['httpStatus']);
     }
 
+    public function verifyLocation(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        $setting = SchoolSetting::current();
+        $radius = max(10, (int) ($setting->location_radius_meters ?: 100));
+
+        if (! $setting->hasConfiguredLocation()) {
+            return response()->json([
+                'ok' => false,
+                'status' => 'not_configured',
+                'distanceMeters' => null,
+                'radiusMeters' => $radius,
+                'message' => 'Lokasi madrasah belum dikonfigurasi. Hubungi Super Admin untuk mengatur koordinat lokasi di Pengaturan.',
+            ]);
+        }
+
+        $distance = (int) round((float) $setting->distanceMetersTo(
+            (float) $validated['latitude'],
+            (float) $validated['longitude'],
+        ));
+
+        if ($distance > $radius) {
+            return response()->json([
+                'ok' => false,
+                'status' => 'out_of_range',
+                'distanceMeters' => $distance,
+                'radiusMeters' => $radius,
+                'message' => "Lokasi Anda berada {$distance} m dari titik madrasah (batas radius {$radius} m). Petugas Piket hanya dapat mencatat presensi di area madrasah.",
+            ]);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'status' => 'ready',
+            'distanceMeters' => $distance,
+            'radiusMeters' => $radius,
+            'message' => null,
+        ]);
+    }
+
     public function today(Request $request): JsonResponse
     {
+        /** @var User|null $user */
+        $user = $request->user();
         $setting = SchoolSetting::current();
         $timezone = $setting->timezone ?: 'Asia/Jakarta';
         $today = CarbonImmutable::now($timezone)->toDateString();
 
+        $scopeKey = ($user && $user->role === 'wali_kelas')
+            ? 'wali:'.implode(',', $user->activeHomeroomClassIds())
+            : 'all';
+        $etag = md5($today.'|'.$scopeKey.'|'.Attendance::dailyVersion($today));
+
+        $probe = response()->json(null);
+        $probe->setEtag($etag);
+        $probe->setPrivate();
+        $probe->setMaxAge(0);
+        $probe->headers->addCacheControlDirective('no-cache', true);
+
+        // Zero-query 304 fast path when no attendance record changed for today.
+        if ($probe->isNotModified($request)) {
+            return $probe;
+        }
+
         $response = response()->json([
             'today' => $today,
-            'attendances' => $this->getTodayAttendances($today, $request->user()),
+            'attendances' => $this->getTodayAttendances($today, $user),
         ]);
-
-        $response->setEtag(md5((string) $response->getContent()));
+        $response->setEtag($etag);
         $response->setPrivate();
         $response->setMaxAge(0);
         $response->headers->addCacheControlDirective('no-cache', true);
-
-        if ($response->isNotModified($request)) {
-            return $response;
-        }
 
         return $response;
     }

@@ -29,6 +29,8 @@ import {
 
 interface DashboardProps extends SharedPageProps {
   today: string;
+  totalTeachers?: number;
+  totalStudents?: number;
   teachers: Teacher[];
   classes: Classroom[];
   students: Student[];
@@ -40,7 +42,7 @@ type ActivityMode = 'teacher' | 'student';
 
 export default function DashboardPage() {
   const { props } = usePage<DashboardProps>();
-  const { auth, teachers, classes, students, todayAttendances, todayHoliday } = props;
+  const { auth, totalTeachers, totalStudents, teachers, classes, students, todayAttendances, todayHoliday } = props;
   const currentUser = auth.user;
 
   const isWali = currentUser?.role === 'wali_kelas';
@@ -48,38 +50,6 @@ export default function DashboardPage() {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<ActivitySortState>(null);
   const [mode, setMode] = useState<ActivityMode>(isWali ? 'student' : 'teacher');
-
-  const stats = useMemo(() => {
-    const teacherAtt = todayAttendances.filter((a) => a.attendableType === 'teacher');
-    const studentAtt = todayAttendances.filter((a) => a.attendableType === 'student');
-
-    const countPresent = (list: AttendanceRecord[]) =>
-      list.filter((a) => a.status === 'hadir' || a.status === 'terlambat').length;
-    const countLate = (list: AttendanceRecord[]) =>
-      list.filter((a) => a.status === 'terlambat').length;
-    const countStatus = (status: AttendanceRecord['status']) =>
-      todayAttendances.filter((a) => a.status === status).length;
-
-    const absenceBreakdown = {
-      sakit: countStatus('sakit'),
-      izin: countStatus('izin'),
-      dinas: countStatus('dinas'),
-      alpa: countStatus('alpa'),
-    };
-
-    return {
-      totalTeachers: teachers.length,
-      teachersPresent: countPresent(teacherAtt),
-      totalStudents: students.length,
-      studentsPresent: countPresent(studentAtt),
-      lateCount: countLate(todayAttendances),
-      absenceBreakdown,
-    };
-  }, [teachers, students, todayAttendances]);
-
-  const classMap = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
-  const teacherMap = useMemo(() => new Map(teachers.map((t) => [t.id, t])), [teachers]);
-  const studentMap = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
 
   const teacherRecords = useMemo(
     () => todayAttendances.filter((rec) => rec.attendableType === 'teacher'),
@@ -94,6 +64,96 @@ export default function DashboardPage() {
   const isTeacherMode = mode === 'teacher';
   const groupLabel = isTeacherMode ? 'Jabatan' : 'Kelas';
   const searchPlaceholder = isTeacherMode ? 'Cari nama guru...' : 'Cari nama siswa...';
+
+  const stats = useMemo(() => {
+    const countStatus = (status: AttendanceRecord['status']) =>
+      modeRecords.filter((a) => a.status === status).length;
+
+    return {
+      total: isTeacherMode
+        ? (totalTeachers ?? teachers.length)
+        : (totalStudents ?? students.length),
+      presentCount: modeRecords.filter(
+        (a) => a.status === 'hadir' || a.status === 'terlambat',
+      ).length,
+      lateCount: countStatus('terlambat'),
+      sakit: countStatus('sakit'),
+      izin: countStatus('izin'),
+      dinas: countStatus('dinas'),
+      alpa: countStatus('alpa'),
+    };
+  }, [modeRecords, isTeacherMode, totalTeachers, totalStudents, teachers.length, students.length]);
+
+  const statCards = useMemo(() => {
+    const cards: Array<{
+      key: string;
+      label: string;
+      tone: 'ok' | 'info' | 'warn' | 'err' | 'neutral';
+      icon: React.ReactNode;
+      value: string | number;
+    }> = [
+      {
+        key: 'present',
+        label: isTeacherMode
+          ? 'Guru Hadir'
+          : isWali
+            ? 'Siswa Perwalian Hadir'
+            : 'Siswa Hadir',
+        tone: isTeacherMode ? 'ok' : 'info',
+        icon: isTeacherMode ? (
+          <UserCheck size={18} aria-hidden="true" />
+        ) : (
+          <Users size={18} aria-hidden="true" />
+        ),
+        value: `${stats.presentCount} / ${stats.total}`,
+      },
+      {
+        key: 'late',
+        label: 'Terlambat',
+        tone: 'warn',
+        icon: <ClockCountdown size={18} aria-hidden="true" />,
+        value: stats.lateCount,
+      },
+      {
+        key: 'sakit',
+        label: 'Sakit',
+        tone: 'err',
+        icon: <FirstAid size={18} aria-hidden="true" />,
+        value: stats.sakit,
+      },
+      {
+        key: 'izin',
+        label: 'Izin',
+        tone: 'info',
+        icon: <NotePencil size={18} aria-hidden="true" />,
+        value: stats.izin,
+      },
+    ];
+
+    if (isTeacherMode) {
+      cards.push({
+        key: 'dinas',
+        label: 'Dinas',
+        tone: 'neutral',
+        icon: <AirplaneTilt size={18} aria-hidden="true" />,
+        value: stats.dinas,
+      });
+    }
+
+    cards.push({
+      key: 'alpa',
+      label: 'Alpa',
+      tone: 'err',
+      icon: <UserMinus size={18} aria-hidden="true" />,
+      value: stats.alpa,
+    });
+
+    return cards;
+  }, [isTeacherMode, isWali, stats]);
+
+  const classMap = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
+  const teacherMap = useMemo(() => new Map(teachers.map((t) => [t.id, t])), [teachers]);
+  const studentMap = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -164,84 +224,22 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <div className={`stat-strip ${isWali ? 'grid-3' : 'grid-4'}`} role="region" aria-label="Ringkasan kehadiran">
-          {!isWali && (
-            <article className="stat-card">
+        <div
+          className="stat-strip"
+          role="region"
+          aria-label={`Ringkasan kehadiran ${isTeacherMode ? 'guru' : isWali ? 'siswa perwalian' : 'siswa'} hari ini`}
+        >
+          {statCards.map((card) => (
+            <article className="stat-card" key={card.key}>
               <div className="stat-top">
-                <span className="stat-label">Guru Hadir</span>
-                <span className="stat-icon" data-tone="ok">
-                  <UserCheck size={18} aria-hidden="true" />
+                <span className="stat-label">{card.label}</span>
+                <span className="stat-icon" data-tone={card.tone}>
+                  {card.icon}
                 </span>
               </div>
-              <div className="stat-value num">
-                {stats.teachersPresent} / {stats.totalTeachers}
-              </div>
+              <div className="stat-value num">{card.value}</div>
             </article>
-          )}
-
-          <article className="stat-card">
-            <div className="stat-top">
-              <span className="stat-label">{isWali ? 'Siswa Perwalian Hadir' : 'Siswa Hadir'}</span>
-              <span className="stat-icon" data-tone="info">
-                <Users size={18} aria-hidden="true" />
-              </span>
-            </div>
-            <div className="stat-value num">
-              {stats.studentsPresent} / {stats.totalStudents}
-            </div>
-          </article>
-
-          <article className="stat-card">
-            <div className="stat-top">
-              <span className="stat-label">Terlambat</span>
-              <span className="stat-icon" data-tone="warn">
-                <ClockCountdown size={18} aria-hidden="true" />
-              </span>
-            </div>
-            <div className="stat-value num">{stats.lateCount}</div>
-          </article>
-
-          <article className="stat-card">
-            <div className="stat-top">
-              <span className="stat-label">Sakit</span>
-              <span className="stat-icon" data-tone="err">
-                <FirstAid size={18} aria-hidden="true" />
-              </span>
-            </div>
-            <div className="stat-value num">{stats.absenceBreakdown.sakit}</div>
-          </article>
-
-          <article className="stat-card">
-            <div className="stat-top">
-              <span className="stat-label">Izin</span>
-              <span className="stat-icon" data-tone="info">
-                <NotePencil size={18} aria-hidden="true" />
-              </span>
-            </div>
-            <div className="stat-value num">{stats.absenceBreakdown.izin}</div>
-          </article>
-
-          {!isWali && (
-            <article className="stat-card">
-              <div className="stat-top">
-                <span className="stat-label">Dinas</span>
-                <span className="stat-icon" data-tone="neutral">
-                  <AirplaneTilt size={18} aria-hidden="true" />
-                </span>
-              </div>
-              <div className="stat-value num">{stats.absenceBreakdown.dinas}</div>
-            </article>
-          )}
-
-          <article className="stat-card">
-            <div className="stat-top">
-              <span className="stat-label">Alpa</span>
-              <span className="stat-icon" data-tone="err">
-                <UserMinus size={18} aria-hidden="true" />
-              </span>
-            </div>
-            <div className="stat-value num">{stats.absenceBreakdown.alpa}</div>
-          </article>
+          ))}
         </div>
 
         <section className="panel-table mobile-card-table" aria-label="Aktivitas Hari Ini">

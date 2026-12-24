@@ -114,7 +114,6 @@ export default function TeachingScheduleRecapPage() {
           {!isPiket && (
             <div className="page-actions">
               <Link href="/teaching-schedules" className="btn btn-sm">
-                <md-ripple />
                 <ArrowLeft size={16} aria-hidden="true" />
                 <span>Jadwal Mengajar</span>
               </Link>
@@ -151,7 +150,6 @@ export default function TeachingScheduleRecapPage() {
                 aria-label="Cetak Rekap Jadwal Mengajar"
                 title="Cetak"
               >
-                <md-ripple />
                 <Printer size={20} className="icon-indigo" aria-hidden="true" />
               </button>
             </div>

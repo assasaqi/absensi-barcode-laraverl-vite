@@ -137,7 +137,7 @@ class WakaKurikulumAccessTest extends TestCase
                 'day_of_week' => 1,
                 'jam_masuk' => '07:00',
                 'jam_pulang' => '12:00',
-                'kegiatan' => 'Piket gerbang sekolah',
+                'kegiatan' => 'Piket gerbang madrasah',
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
@@ -272,5 +272,30 @@ class WakaKurikulumAccessTest extends TestCase
         $this->assertSame('Nama Diperbarui Admin', $teacher->name);
         $this->assertSame('Guru Bahasa Indonesia', $teacher->position);
         $this->assertSame(['Waka Humas'], $teacher->additional_tasks);
+    }
+
+    public function test_waka_kurikulum_cannot_grant_or_revoke_waka_kurikulum_privilege(): void
+    {
+        $otherTeacher = Teacher::query()->where('id', '!=', $this->wakaTeacher->id)->firstOrFail();
+
+        // Waka Kurikulum tidak boleh mengangkat guru lain menjadi Waka Kurikulum
+        $this->actingAs($this->waka)
+            ->put("/teachers/{$otherTeacher->id}", [
+                'position' => $otherTeacher->position ?: 'Guru',
+                'additional_tasks' => ['Waka Kurikulum'],
+            ])
+            ->assertSessionHasErrors('additional_tasks');
+
+        $this->assertNotContains('Waka Kurikulum', $otherTeacher->fresh()->additionalTaskLabels());
+
+        // Waka Kurikulum tidak boleh mencabut label Waka Kurikulum
+        $this->actingAs($this->waka)
+            ->put("/teachers/{$this->wakaTeacher->id}", [
+                'position' => $this->wakaTeacher->position ?: 'Guru',
+                'additional_tasks' => ['Guru Piket'],
+            ])
+            ->assertSessionHasErrors('additional_tasks');
+
+        $this->assertContains('Waka Kurikulum', $this->wakaTeacher->fresh()->additionalTaskLabels());
     }
 }

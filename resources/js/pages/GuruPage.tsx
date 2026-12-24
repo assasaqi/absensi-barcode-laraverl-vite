@@ -216,7 +216,6 @@ export default function GuruPage() {
         aria-label="Unduh Excel"
         title="Unduh Excel"
       >
-        <md-ripple />
         <FileXls size={20} className="icon-green" aria-hidden="true" />
       </a>
       <a
@@ -225,7 +224,6 @@ export default function GuruPage() {
         aria-label="Unduh PDF"
         title="Unduh PDF"
       >
-        <md-ripple />
         <FilePdf size={20} className="icon-red" aria-hidden="true" />
       </a>
       <button
@@ -235,7 +233,6 @@ export default function GuruPage() {
         aria-label="Cetak Presensi"
         title="Cetak"
       >
-        <md-ripple />
         <Printer size={20} className="icon-indigo" aria-hidden="true" />
       </button>
     </div>

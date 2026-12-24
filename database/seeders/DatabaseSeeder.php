@@ -101,7 +101,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $piket = User::create([
-            'name' => 'Petugas Piket Sekolah',
+            'name' => 'Petugas Piket Madrasah',
             'username' => 'piket',
             'password' => Hash::make('demo1234'),
             'role' => 'piket',

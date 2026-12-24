@@ -12,14 +12,13 @@ import {
   List,
   LockKey,
   QrCode,
-  SignIn,
   SignOut,
   Student,
   UsersThree,
   X,
 } from '@phosphor-icons/react';
 import { Fragment, useEffect, useState } from 'react';
-import brandLogoHorizontal from '../../images/logo-presensiqr-horizontal.png';
+import brandLogoHorizontal from '../../images/logo-presensiqr-horizontal.webp';
 import { SharedPageProps } from '../types/attendance';
 
 interface SubNavItem {
@@ -350,7 +349,6 @@ function NavMenuList({
               aria-current={entry.isActive ? 'page' : undefined}
               onClick={onNavigate}
             >
-              <md-ripple />
               {entry.icon}
               <span>{entry.label}</span>
             </Link>
@@ -371,13 +369,7 @@ export function AppSidebar() {
   return (
     <aside className="app-sidebar no-print" aria-label="Sidebar Navigasi">
       <Link
-        href={
-          currentUser.role === 'piket'
-            ? '/kiosk'
-            : currentUser.role === 'guru'
-              ? '/guru'
-              : '/dashboard'
-        }
+        href={currentUser.role === 'guru' ? '/guru' : '/dashboard'}
         prefetch
         cacheFor="30s"
         className="sidebar-brand"
@@ -468,7 +460,6 @@ export function AppMobileNav() {
               title={item.label}
               aria-current={active ? 'page' : undefined}
             >
-              <md-ripple />
               {item.icon}
               <span className="mobile-bottom-nav-label">{item.label}</span>
             </Link>
@@ -484,7 +475,6 @@ export function AppMobileNav() {
           title="Menu"
           {...({ popoverTarget: 'mobile-nav-popover', popoverTargetAction: 'toggle' } as Record<string, string>)}
         >
-          <md-ripple />
           <List size={22} className="icon-teal" aria-hidden="true" />
           <span className="mobile-bottom-nav-label">Menu</span>
         </button>
@@ -505,7 +495,6 @@ export function AppMobileNav() {
             title="Tutup menu"
             {...({ popoverTarget: 'mobile-nav-popover', popoverTargetAction: 'hide' } as Record<string, string>)}
           >
-            <md-ripple />
             <X size={17} weight="bold" aria-hidden="true" />
           </button>
         </div>
@@ -540,33 +529,7 @@ export function AppTopbar({
   const currentUser = props.auth.user;
   const { roleLabel, initials } = useNavModel();
 
-  if (!currentUser) {
-    return (
-      <header className="topbar no-print">
-        <div className="topbar-inner">
-          <div className="topbar-left">
-            <Link href="/" className="guest-brand">
-              <img
-                src={brandLogoHorizontal}
-                alt="PresensiQR"
-                className="mobile-brand-logo"
-                width={900}
-                height={300}
-              />
-            </Link>
-          </div>
-
-          <div className="topbar-actions">
-            <Link href="/login" className="btn btn-primary btn-sm">
-              <md-ripple />
-              <SignIn size={16} aria-hidden="true" />
-              <span>Masuk</span>
-            </Link>
-          </div>
-        </div>
-      </header>
-    );
-  }
+  if (!currentUser) return null;
 
   const isKioskPage = url.split('?')[0].startsWith('/kiosk');
 
@@ -598,7 +561,6 @@ export function AppTopbar({
           <div className="topbar-kiosk-slot" ref={topbarSlotRef} />
           {kioskLocked ? (
             <button type="button" className="btn btn-primary btn-sm" onClick={onRequestUnlock}>
-              <md-ripple />
               <LockKey size={18} aria-hidden="true" />
               <span>Buka Kunci</span>
             </button>
@@ -612,7 +574,6 @@ export function AppTopbar({
                 title={`${currentUser.name} • ${roleLabel}`}
                 {...({ popoverTarget: 'account-menu-popover', popoverTargetAction: 'toggle' } as Record<string, string>)}
               >
-                <md-ripple />
                 <span className="account-trigger-avatar">{initials}</span>
               </button>
 
@@ -631,7 +592,7 @@ export function AppTopbar({
                     <div className="user-chip-role">{roleLabel}</div>
                   </div>
                 </div>
-                <md-divider />
+                <hr className="menu-divider" />
                 <div style={{ paddingTop: '0.5rem' }}>
                   <button
                     type="button"
@@ -645,7 +606,6 @@ export function AppTopbar({
                       router.post('/logout');
                     }}
                   >
-                    <md-ripple />
                     <SignOut size={18} className="icon-red" aria-hidden="true" />
                     <span>Keluar</span>
                   </button>

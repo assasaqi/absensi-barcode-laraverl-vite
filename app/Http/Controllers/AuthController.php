@@ -17,7 +17,6 @@ class AuthController extends Controller
     public static function homePathForRole(string $role): string
     {
         return match ($role) {
-            'piket' => '/kiosk',
             'guru' => '/guru',
             default => '/dashboard',
         };
@@ -26,6 +25,16 @@ class AuthController extends Controller
     public function showLogin(Request $request): InertiaResponse|RedirectResponse
     {
         if ($user = $request->user()) {
+            if (! $user->is_active) {
+                Auth::logout();
+                if ($request->hasSession()) {
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+                }
+
+                return Inertia::render('LoginPage');
+            }
+
             return redirect()->to(self::homePathForRole($user->role));
         }
 
@@ -79,8 +88,8 @@ class AuthController extends Controller
 
         /** @var User|null $user */
         $user = $request->user();
-        if (! $user) {
-            return response()->json(['ok' => false, 'message' => 'Sesi tidak ditemukan.'], 401);
+        if (! $user || ! $user->is_active) {
+            return response()->json(['ok' => false, 'message' => 'Sesi tidak ditemukan atau akun nonaktif.'], 401);
         }
 
         $input = trim($validated['credential']);

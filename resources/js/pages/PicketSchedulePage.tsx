@@ -242,7 +242,6 @@ export default function PicketSchedulePage() {
 
           <div className="schedule-toolbar-actions">
             <button type="button" className="btn btn-tonal" onClick={() => window.print()}>
-              <md-ripple />
               <Printer size={18} className="icon-indigo" aria-hidden="true" />
               <span>Cetak</span>
             </button>

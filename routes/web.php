@@ -18,12 +18,11 @@ Route::get('/school-logo', [MasterDataController::class, 'schoolLogo'])->name('s
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 });
 
 Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
-    Route::post('/kiosk/verify-exit', [AuthController::class, 'verifyKioskExit'])->name('kiosk.verify-exit');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->middleware('role:admin,piket,wali_kelas')
@@ -43,6 +42,12 @@ Route::middleware('auth')->group(function (): void {
     // Kiosk & real-time QR scan endpoint (Admin & Piket)
     Route::middleware('role:admin,piket')->group(function (): void {
         Route::get('/kiosk', [KioskController::class, 'index'])->name('kiosk');
+        Route::post('/kiosk/verify-exit', [AuthController::class, 'verifyKioskExit'])
+            ->middleware('throttle:kiosk-exit')
+            ->name('kiosk.verify-exit');
+        Route::post('/api/location/verify', [KioskController::class, 'verifyLocation'])
+            ->middleware('throttle:30,1')
+            ->name('api.location.verify');
         Route::post('/api/attendance/scan', [KioskController::class, 'scan'])
             ->middleware('throttle:kiosk-scan')
             ->name('api.attendance.scan');

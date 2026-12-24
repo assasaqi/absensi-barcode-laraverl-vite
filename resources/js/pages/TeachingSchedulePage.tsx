@@ -439,7 +439,6 @@ export default function TeachingSchedulePage() {
 
           <div className="schedule-toolbar-actions">
             <Link href="/teaching-schedules/recap" className="btn btn-tonal">
-              <md-ripple />
               <ChartBar size={18} aria-hidden="true" />
               <span>Rekap Jadwal Mengajar</span>
             </Link>

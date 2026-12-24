@@ -21,6 +21,11 @@ export interface SchoolSettings {
   timezone: 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura' | string;
   operationalDays: number[];
   scanCooldownMinutes: number;
+  piketLocationEnabled?: boolean;
+  locationConfigured?: boolean;
+  locationLatitude?: number | null;
+  locationLongitude?: number | null;
+  locationRadiusMeters?: number;
 }
 
 export interface AcademicYear {

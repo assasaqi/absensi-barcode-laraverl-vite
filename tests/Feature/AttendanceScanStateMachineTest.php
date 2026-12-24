@@ -300,7 +300,7 @@ class AttendanceScanStateMachineTest extends TestCase
     public function test_reactivating_teacher_or_linked_account_restores_scan_eligibility(): void
     {
         $admin = User::query()->where('role', 'admin')->firstOrFail();
-        $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
+        $teacher = Teacher::query()->where('is_active', true)->whereHas('user')->firstOrFail();
         $linkedUser = User::query()->where('teacher_id', $teacher->id)->firstOrFail();
         $monday = '2026-08-03';
 
@@ -350,7 +350,7 @@ class AttendanceScanStateMachineTest extends TestCase
     public function test_toggling_teacher_status_syncs_linked_user_account_both_ways(): void
     {
         $admin = User::query()->where('role', 'admin')->firstOrFail();
-        $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
+        $teacher = Teacher::query()->where('is_active', true)->whereHas('user')->firstOrFail();
         $linkedUser = User::query()->where('teacher_id', $teacher->id)->firstOrFail();
         $teacher->update(['position' => 'Guru Bahasa Inggris (Nonaktif)']);
 

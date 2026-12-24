@@ -48,7 +48,7 @@ class GenerateAlpaService
             return [
                 'date' => $dateStr,
                 'skipped' => true,
-                'reason' => 'Dilewati karena bukan hari operasional sekolah.',
+                'reason' => 'Dilewati karena bukan hari operasional madrasah.',
                 'createdCount' => 0,
             ];
         }

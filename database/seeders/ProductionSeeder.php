@@ -22,7 +22,7 @@ class ProductionSeeder extends Seeder
 
         if (! SchoolSetting::query()->exists()) {
             SchoolSetting::create([
-                'name' => env('INIT_SCHOOL_NAME', 'Nama Sekolah Anda'),
+                'name' => env('INIT_SCHOOL_NAME', 'Nama Madrasah Anda'),
                 'npsn' => env('INIT_SCHOOL_NPSN', ''),
                 'address' => env('INIT_SCHOOL_ADDRESS', ''),
                 'principal_name' => env('INIT_PRINCIPAL_NAME', ''),
@@ -94,7 +94,7 @@ class ProductionSeeder extends Seeder
             $adminPin = env('INIT_ADMIN_KIOSK_PIN', '482910');
 
             User::create([
-                'name' => env('INIT_ADMIN_NAME', 'Administrator Sekolah'),
+                'name' => env('INIT_ADMIN_NAME', 'Administrator Madrasah'),
                 'username' => $adminUsername,
                 'password' => Hash::make($adminPassword),
                 'role' => 'admin',

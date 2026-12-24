@@ -1,11 +1,10 @@
 import { createInertiaApp } from '@inertiajs/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@material/web/ripple/ripple.js';
-import '@material/web/divider/divider.js';
 import './styles/tokens.css';
 import './styles/app.css';
 import { AuthenticatedLayout } from './components/AuthenticatedLayout';
+import { UnsupportedViewportNotice } from './components/UnsupportedViewportNotice';
 
 type PageModule = {
   default: React.ComponentType<unknown> & {
@@ -31,6 +30,7 @@ createInertiaApp({
   setup({ el, App, props }) {
     createRoot(el).render(
       <StrictMode>
+        <UnsupportedViewportNotice />
         <App {...props} />
       </StrictMode>,
     );

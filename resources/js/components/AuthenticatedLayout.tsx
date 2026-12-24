@@ -82,11 +82,7 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
         setTopbarAccessorySlot,
       }}
     >
-      <div
-        className="app-shell"
-        data-kiosk-locked={effectiveLocked ? 'true' : undefined}
-        data-guest={currentUser == null ? 'true' : undefined}
-      >
+      <div className="app-shell" data-kiosk-locked={effectiveLocked ? 'true' : undefined}>
         {!effectiveLocked && <AppSidebar />}
 
         <div className={showMobileNav ? 'workspace-column has-mobile-bottom-nav' : 'workspace-column'}>

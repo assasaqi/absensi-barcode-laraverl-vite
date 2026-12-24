@@ -1,11 +1,13 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import {
+  ArrowsClockwise,
   Camera,
   CameraRotate,
   CheckCircle,
   Clock,
   Info,
   LockKey,
+  MapPin,
   QrCode,
   SpeakerHigh,
   SpeakerSlash,
@@ -18,6 +20,7 @@ import { createPortal } from 'react-dom';
 import { useKioskShell } from '../components/AuthenticatedLayout';
 import { NativeDialog } from '../components/NativeDialog';
 import { StatusTag } from '../components/StatusTag';
+import { usePicketLocation } from '../services/geolocation';
 import { getJsonConditional, HttpStatusError, postJson } from '../services/http';
 import { playScanSound } from '../services/sound';
 import {
@@ -49,7 +52,15 @@ interface WakeLockSentinelLike {
 
 export default function KioskPage() {
   const { props } = usePage<KioskProps>();
-  const { teachers, classes, students, todayAttendances: initialAttendances } = props;
+  const { auth, schoolSetting, teachers, classes, students, todayAttendances: initialAttendances } = props;
+  const isPiket = auth.user?.role === 'piket';
+  const locationRestrictionActive = isPiket && Boolean(schoolSetting?.piketLocationEnabled);
+  const picketLocation = usePicketLocation({
+    enabled: locationRestrictionActive,
+    locationConfigured: schoolSetting?.locationConfigured,
+    radiusMeters: schoolSetting?.locationRadiusMeters,
+  });
+  const locationBlocked = locationRestrictionActive && picketLocation.status !== 'ready';
 
   const [todayAttendances, setTodayAttendances] = useState<AttendanceRecord[]>(initialAttendances);
   const [tokenInput, setTokenInput] = useState('');
@@ -262,13 +273,41 @@ export default function KioskPage() {
       const cleaned = rawToken.trim();
       if (!cleaned || scanningRef.current) return;
 
+      if (locationRestrictionActive && (picketLocation.status !== 'ready' || !picketLocation.coords)) {
+        const failure: ScanEvaluation = {
+          ok: false,
+          httpStatus: 422,
+          code: picketLocation.status === 'out_of_range' ? 'LOCATION_OUT_OF_RANGE' : 'LOCATION_REQUIRED',
+          tone: 'err',
+          headline:
+            picketLocation.status === 'out_of_range'
+              ? 'Lokasi Di Luar Area Madrasah'
+              : picketLocation.status === 'not_configured'
+                ? 'Lokasi Madrasah Belum Diatur'
+                : 'Lokasi GPS Diperlukan',
+          message:
+            picketLocation.errorMessage ??
+            'Pastikan lokasi GPS aktif dan berada di area madrasah sebelum memindai QR.',
+        };
+        setScanResult(failure);
+        scheduleFeedbackClear();
+        playScanSound('err', mutedRef.current);
+        speakScanFeedback(failure, mutedRef.current);
+        return;
+      }
+
       scanningRef.current = true;
       setScanning(true);
 
       try {
-        const result = await postJson<ScanEvaluation>('/api/attendance/scan', {
+        const payload: { qr_token: string; latitude?: number; longitude?: number } = {
           qr_token: cleaned,
-        });
+        };
+        if (locationRestrictionActive && picketLocation.coords) {
+          payload.latitude = picketLocation.coords.latitude;
+          payload.longitude = picketLocation.coords.longitude;
+        }
+        const result = await postJson<ScanEvaluation>('/api/attendance/scan', payload);
         setScanResult(result);
         scheduleFeedbackClear();
         playScanSound(
@@ -307,7 +346,14 @@ export default function KioskPage() {
         setTokenInput('');
       }
     },
-    [refreshToday, scheduleFeedbackClear],
+    [
+      locationRestrictionActive,
+      picketLocation.coords,
+      picketLocation.errorMessage,
+      picketLocation.status,
+      refreshToday,
+      scheduleFeedbackClear,
+    ],
   );
 
   const submitQrTokenRef = useRef(submitQrToken);
@@ -498,7 +544,6 @@ export default function KioskPage() {
               aria-label={muted ? 'Aktifkan suara' : 'Bisukan suara'}
               title={muted ? 'Suara dibisukan' : 'Suara aktif'}
             >
-              <md-ripple />
               {muted ? <SpeakerSlash size={18} className="icon-amber" /> : <SpeakerHigh size={18} className="icon-violet" />}
             </button>
 
@@ -510,7 +555,6 @@ export default function KioskPage() {
                 aria-label="Kunci Pemindai QR"
                 title="Kunci Pemindai QR"
               >
-                <md-ripple />
                 <LockKey size={18} className="icon-amber" aria-hidden="true" />
               </button>
             )}
@@ -529,6 +573,45 @@ export default function KioskPage() {
           <div className="feedback-card" data-tone="err" role="alert">
             <WifiSlash size={20} weight="fill" aria-hidden="true" />
             <span>Koneksi jaringan terputus. Pemindaian tidak dapat disimpan sampai jaringan kembali pulih.</span>
+          </div>
+        )}
+
+        {locationRestrictionActive && (
+          <div
+            className="feedback-card"
+            data-tone={
+              picketLocation.status === 'ready'
+                ? 'ok'
+                : picketLocation.status === 'checking'
+                  ? 'info'
+                  : 'err'
+            }
+            role={picketLocation.status === 'ready' || picketLocation.status === 'checking' ? 'status' : 'alert'}
+            style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', flex: '1 1 240px' }}>
+              <MapPin size={20} weight="fill" aria-hidden="true" />
+              <span>
+                {picketLocation.status === 'ready' &&
+                  `Lokasi terverifikasi (${picketLocation.distanceMeters} m dari madrasah · batas ${schoolSetting?.locationRadiusMeters ?? 100} m).`}
+                {picketLocation.status === 'checking' && 'Memverifikasi lokasi GPS perangkat...'}
+                {(picketLocation.status === 'out_of_range' ||
+                  picketLocation.status === 'error' ||
+                  picketLocation.status === 'not_configured') &&
+                  (picketLocation.errorMessage ?? 'Lokasi GPS belum memenuhi syarat area madrasah.')}
+              </span>
+            </div>
+            {picketLocation.status !== 'not_configured' && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void picketLocation.refreshLocation()}
+                disabled={picketLocation.status === 'checking'}
+              >
+                <ArrowsClockwise size={14} aria-hidden="true" />
+                <span>{picketLocation.status === 'checking' ? 'Memeriksa...' : 'Cek Ulang Lokasi'}</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -553,7 +636,6 @@ export default function KioskPage() {
                       aria-label="Ganti kamera depan atau belakang"
                       title={facingMode === 'environment' ? 'Kamera Belakang (klik untuk ganti Depan)' : 'Kamera Depan (klik untuk ganti Belakang)'}
                     >
-                      <md-ripple />
                       <CameraRotate size={18} className="icon-blue" aria-hidden="true" />
                     </button>
                     <button
@@ -561,7 +643,6 @@ export default function KioskPage() {
                       className="btn btn-danger btn-sm"
                       onClick={() => setCameraActive(false)}
                     >
-                      <md-ripple />
                       <Camera size={16} aria-hidden="true" />
                       <span>Matikan</span>
                     </button>
@@ -577,7 +658,6 @@ export default function KioskPage() {
                     className="btn btn-primary btn-sm"
                     onClick={() => setCameraActive(true)}
                   >
-                    <md-ripple />
                     <Camera size={16} aria-hidden="true" />
                     <span>Aktifkan</span>
                   </button>
@@ -602,9 +682,8 @@ export default function KioskPage() {
                 <button
                   type="submit"
                   className="btn btn-primary kiosk-token-submit"
-                  disabled={scanning || !tokenInput.trim() || !isOnline}
+                  disabled={scanning || !tokenInput.trim() || !isOnline || locationBlocked}
                 >
-                  <md-ripple />
                   <QrCode size={16} aria-hidden="true" />
                   <span>{scanning ? 'Memproses...' : 'Pindai Token'}</span>
                 </button>
@@ -757,7 +836,6 @@ export default function KioskPage() {
                 value={unlockCredential}
                 onChange={(e) => setUnlockCredential(e.target.value)}
                 autoComplete="current-password"
-                autoFocus
                 required
               />
               {unlockError && <span className="error-msg">{unlockError}</span>}
@@ -776,7 +854,6 @@ export default function KioskPage() {
               Batal
             </button>
             <button type="submit" className="btn btn-primary" disabled={verifyingUnlock}>
-              <md-ripple />
               <span>{verifyingUnlock ? 'Memeriksa...' : 'Buka Kunci'}</span>
             </button>
           </div>

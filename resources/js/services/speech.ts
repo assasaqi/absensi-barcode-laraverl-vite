@@ -105,34 +105,34 @@ function friendlyContent(result: ScanEvaluation): { title: string; detail: strin
     case 'INVALID_TOKEN':
       return {
         title: 'Maaf, QR tidak dikenali.',
-        detail: 'Kartu QR tidak terdaftar di data sekolah.',
+        detail: 'Kartu QR tidak terdaftar di data madrasah.',
       };
     case 'INACTIVE_ENTITY':
       return {
         title: 'Maaf, akun ini nonaktif.',
-        detail: 'Hubungi admin sekolah untuk bantuan.',
+        detail: 'Hubungi admin madrasah untuk bantuan.',
       };
     case 'HOLIDAY': {
       const holidayName = message
-        .match(/^Sekolah libur:\s*(.+?)\.?$/i)?.[1]
+        .match(/^(?:Madrasah|Sekolah) libur:\s*(.+?)\.?$/i)?.[1]
         ?.replace(/\.$/, '')
         .trim();
       return {
         title: holidayName
-          ? `Maaf, hari ini sekolah libur karena ${holidayName}.`
-          : 'Maaf, hari ini sekolah libur.',
+          ? `Maaf, hari ini madrasah libur karena ${holidayName}.`
+          : 'Maaf, hari ini madrasah libur.',
         detail: 'Presensi tidak dibuka.',
       };
     }
     case 'NON_OPERATIONAL_DAY':
       return {
-        title: 'Maaf, hari ini bukan hari sekolah.',
+        title: 'Maaf, hari ini bukan hari madrasah.',
         detail: 'Presensi tidak dibuka.',
       };
     case 'RULE_NOT_FOUND':
       return {
         title: 'Maaf, jam presensi belum diatur.',
-        detail: 'Hubungi admin sekolah untuk bantuan.',
+        detail: 'Hubungi admin madrasah untuk bantuan.',
       };
     case 'NO_TEACHING_SCHEDULE':
       return {

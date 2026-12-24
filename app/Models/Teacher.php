@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class Teacher extends Model
@@ -50,7 +51,21 @@ class Teacher extends Model
             }
         });
 
-        static::deleted(fn () => SchoolClass::bumpHomeroomCacheVersion());
+        static::saved(fn (Teacher $teacher) => self::forgetWakaCache($teacher->id));
+        static::deleted(function (Teacher $teacher): void {
+            self::forgetWakaCache($teacher->id);
+            SchoolClass::bumpHomeroomCacheVersion();
+        });
+    }
+
+    public static function wakaCacheKey(int $teacherId): string
+    {
+        return "teacher:{$teacherId}:is_waka";
+    }
+
+    public static function forgetWakaCache(int $teacherId): void
+    {
+        Cache::forget(self::wakaCacheKey($teacherId));
     }
 
     public function user(): HasOne

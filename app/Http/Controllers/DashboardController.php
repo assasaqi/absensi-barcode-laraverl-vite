@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
 use App\Models\Attendance;
-use App\Models\AttendanceRule;
 use App\Models\Holiday;
 use App\Models\SchoolClass;
 use App\Models\SchoolSetting;
@@ -21,16 +20,19 @@ class DashboardController extends Controller
 {
     public function index(Request $request): Response
     {
-        /** @var User|null $user */
+        /** @var User $user */
         $user = $request->user();
         $setting = SchoolSetting::current();
         $timezone = $setting->timezone ?: 'Asia/Jakarta';
         $today = CarbonImmutable::now($timezone)->toDateString();
         $activeYear = AcademicYear::current();
-        $homeroomClassIds = $user ? $user->activeHomeroomClassIds() : [];
-        $isWali = $user?->role === 'wali_kelas';
+        $homeroomClassIds = $user->activeHomeroomClassIds();
+        $isWali = $user->role === 'wali_kelas';
 
-        $classesQuery = SchoolClass::query()->orderBy('level')->orderBy('name');
+        $classesQuery = SchoolClass::query()
+            ->select(['id', 'academic_year_id', 'name', 'level', 'homeroom_teacher_id'])
+            ->orderBy('level')
+            ->orderBy('name');
         if ($activeYear) {
             $classesQuery->where('academic_year_id', $activeYear->id);
         }
@@ -40,35 +42,71 @@ class DashboardController extends Controller
         $classes = $classesQuery->get();
         $visibleClassIds = $classes->pluck('id')->all();
 
-        $studentsQuery = Student::query()
-            ->where('is_active', true)
-            ->orderBy('name');
+        $studentsCountQuery = Student::query()->where('is_active', true);
         if ($isWali) {
-            $studentsQuery->whereIn('class_id', $homeroomClassIds === [] ? [-1] : $homeroomClassIds);
+            $studentsCountQuery->whereIn('class_id', $homeroomClassIds === [] ? [-1] : $homeroomClassIds);
         } elseif ($visibleClassIds !== []) {
-            $studentsQuery->whereIn('class_id', $visibleClassIds);
+            $studentsCountQuery->whereIn('class_id', $visibleClassIds);
         }
-        $students = $studentsQuery->get();
+        $totalStudents = $studentsCountQuery->count();
 
-        $teachers = $isWali
-            ? collect()
-            : Teacher::query()->where('is_active', true)->orderBy('name')->get();
+        $totalTeachers = $isWali
+            ? 0
+            : Teacher::query()->where('is_active', true)->count();
 
         $attendanceQuery = Attendance::query()->where('date', $today);
         if ($isWali) {
-            $studentIds = $students->pluck('id')->all();
+            $scopedStudentIds = Student::query()
+                ->where('is_active', true)
+                ->whereIn('class_id', $homeroomClassIds === [] ? [-1] : $homeroomClassIds)
+                ->pluck('id')
+                ->all();
             $attendanceQuery->where('attendable_type', 'student')
-                ->whereIn('attendable_id', $studentIds === [] ? [-1] : $studentIds);
+                ->whereIn('attendable_id', $scopedStudentIds === [] ? [-1] : $scopedStudentIds);
         }
-        $todayAttendances = $attendanceQuery->orderByDesc('last_scanned_at')->orderByDesc('id')->get();
+        $todayAttendances = $attendanceQuery
+            ->orderByDesc('last_scanned_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $attendedTeacherIds = $isWali
+            ? []
+            : $todayAttendances
+                ->where('attendable_type', 'teacher')
+                ->pluck('attendable_id')
+                ->unique()
+                ->values()
+                ->all();
+
+        $attendedStudentIds = $todayAttendances
+            ->where('attendable_type', 'student')
+            ->pluck('attendable_id')
+            ->unique()
+            ->values()
+            ->all();
+
+        $teachers = $attendedTeacherIds === []
+            ? collect()
+            : Teacher::query()
+                ->select(['id', 'name', 'position', 'is_active'])
+                ->whereIn('id', $attendedTeacherIds)
+                ->get();
+
+        $students = $attendedStudentIds === []
+            ? collect()
+            : Student::query()
+                ->select(['id', 'name', 'gender', 'class_id', 'is_active'])
+                ->whereIn('id', $attendedStudentIds)
+                ->get();
 
         return Inertia::render('DashboardPage', [
             'today' => $today,
-            'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false))->values(),
+            'totalTeachers' => $totalTeachers,
+            'totalStudents' => $totalStudents,
+            'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false, includeContact: false))->values(),
             'classes' => $classes->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
-            'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false))->values(),
+            'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false, includeContact: false))->values(),
             'todayAttendances' => $todayAttendances->map(fn ($a) => AttendanceSerializer::attendanceSummary($a))->values(),
-            'rules' => AttendanceRule::query()->orderBy('target_type')->orderBy('day_of_week')->get()->map(fn ($r) => AttendanceSerializer::rule($r))->values(),
             'todayHoliday' => ($holiday = Holiday::query()->activeOn($today)->first()) ? AttendanceSerializer::holiday($holiday) : null,
         ]);
     }

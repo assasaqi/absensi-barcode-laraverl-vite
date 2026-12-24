@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Attendance;
 use App\Models\AttendanceLog;
+use App\Models\AttendanceRule;
 use App\Models\SchoolSetting;
 use App\Models\Student;
 use App\Models\Teacher;
@@ -29,7 +30,15 @@ class AttendanceActionController extends Controller
             'status' => ['required', Rule::in(['sakit', 'izin', 'dinas', 'alpa'])],
             'notes' => ['nullable', 'string', 'max:500'],
             'reason' => ['nullable', 'string', 'max:500'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ]);
+
+        if ($locationRedirect = $this->ensurePicketLocation($user, $validated)) {
+            return $locationRedirect;
+        }
+
+        $this->ensureActionWindowAllowed($user, $validated['date'], $validated['attendable_type']);
 
         if ($user->role === 'wali_kelas') {
             if ($validated['attendable_type'] !== 'student') {
@@ -112,8 +121,8 @@ class AttendanceActionController extends Controller
 
         $validated = $request->validate([
             'status' => ['required', Rule::in(['hadir', 'terlambat', 'sakit', 'izin', 'dinas', 'alpa'])],
-            'check_in' => ['nullable', 'string', 'max:8'],
-            'check_out' => ['nullable', 'string', 'max:8'],
+            'check_in' => ['nullable', 'string', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
+            'check_out' => ['nullable', 'string', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
             'notes' => [
                 'nullable',
                 'string',
@@ -121,10 +130,20 @@ class AttendanceActionController extends Controller
                 Rule::requiredIf(fn () => in_array($request->input('status'), ['sakit', 'izin', 'dinas'], true)),
             ],
             'reason' => ['required', 'string', 'min:3', 'max:500'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ], [
             'reason.required' => 'Alasan koreksi wajib diisi untuk jejak audit.',
             'notes.required' => 'Catatan wajib diisi untuk status Sakit, Izin, atau Dinas Luar.',
+            'check_in.regex' => 'Format jam masuk tidak valid (gunakan HH:MM).',
+            'check_out.regex' => 'Format jam pulang tidak valid (gunakan HH:MM).',
         ]);
+
+        if ($locationRedirect = $this->ensurePicketLocation($user, $validated)) {
+            return $locationRedirect;
+        }
+
+        $this->ensureActionWindowAllowed($user, $attendance->date->format('Y-m-d'), $attendance->attendable_type);
 
         if ($validated['status'] === 'dinas' && $attendance->attendable_type !== 'teacher') {
             return back()->withErrors([
@@ -174,9 +193,17 @@ class AttendanceActionController extends Controller
 
         $validated = $request->validate([
             'notes' => ['nullable', 'string', 'max:500'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
         ], [
             'notes.max' => 'Catatan maksimal 500 karakter.',
         ]);
+
+        if ($locationRedirect = $this->ensurePicketLocation($user, $validated)) {
+            return $locationRedirect;
+        }
+
+        $this->ensureActionWindowAllowed($user, $attendance->date->format('Y-m-d'), $attendance->attendable_type);
 
         $notes = trim((string) ($validated['notes'] ?? ''));
 
@@ -217,6 +244,39 @@ class AttendanceActionController extends Controller
         });
 
         return back()->with('success', 'Catatan kehadiran berhasil disimpan.');
+    }
+
+    private function ensureActionWindowAllowed(
+        User $user,
+        string $date,
+        string $targetType,
+    ): void {
+        $setting = SchoolSetting::current();
+        $timezone = $setting->timezone ?: 'Asia/Jakarta';
+        $today = CarbonImmutable::now($timezone)->toDateString();
+
+        if ($date > $today) {
+            abort(403, 'Aksi kehadiran untuk tanggal mendatang tidak diizinkan.');
+        }
+
+        if (AttendanceRule::isActionWindowLocked($date, $targetType, $setting)) {
+            abort(403, 'Aksi kehadiran dikunci untuk hari sebelumnya atau setelah jam mulai pulang.');
+        }
+    }
+
+    private function ensurePicketLocation(User $user, array $validated): ?RedirectResponse
+    {
+        $locationError = SchoolSetting::current()->verifyActorLocation(
+            $user,
+            $validated['latitude'] ?? null,
+            $validated['longitude'] ?? null,
+        );
+
+        if ($locationError !== null) {
+            return back()->with('error', $locationError['message']);
+        }
+
+        return null;
     }
 
     public function generateAbsent(Request $request, GenerateAlpaService $service): RedirectResponse

@@ -121,7 +121,7 @@ self.addEventListener('fetch', (event) => {
         caches.match(OFFLINE_FALLBACK).then(
           (cached) =>
             cached ||
-            new Response('Anda sedang offline. PresensiQR membutuhkan koneksi ke server sekolah.', {
+            new Response('Anda sedang offline. PresensiQR membutuhkan koneksi ke server madrasah.', {
               status: 503,
               headers: { 'Content-Type': 'text/plain; charset=utf-8' },
             }),

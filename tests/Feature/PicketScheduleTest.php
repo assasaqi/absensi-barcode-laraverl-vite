@@ -53,7 +53,7 @@ class PicketScheduleTest extends TestCase
                 'day_of_week' => 1,
                 'jam_masuk' => '07:00',
                 'jam_pulang' => '12:00',
-                'kegiatan' => 'Piket gerbang sekolah',
+                'kegiatan' => 'Piket gerbang madrasah',
             ])
             ->assertForbidden();
         $this->assertSame(0, TeacherPicketSchedule::query()->count());
@@ -64,7 +64,7 @@ class PicketScheduleTest extends TestCase
                 'day_of_week' => 1,
                 'jam_masuk' => '07:00',
                 'jam_pulang' => '12:00',
-                'kegiatan' => 'Piket gerbang sekolah',
+                'kegiatan' => 'Piket gerbang madrasah',
             ])
             ->assertRedirect()
             ->assertSessionHas('success');
@@ -74,7 +74,7 @@ class PicketScheduleTest extends TestCase
             'day_of_week' => 1,
             'jam_masuk' => '07:00',
             'jam_pulang' => '12:00',
-            'kegiatan' => 'Piket gerbang sekolah',
+            'kegiatan' => 'Piket gerbang madrasah',
         ]);
 
         $schedule = TeacherPicketSchedule::query()->firstOrFail();
@@ -98,7 +98,7 @@ class PicketScheduleTest extends TestCase
             'day_of_week' => 1,
             'jam_masuk' => '07:00',
             'jam_pulang' => '12:00',
-            'kegiatan' => 'Piket gerbang sekolah',
+            'kegiatan' => 'Piket gerbang madrasah',
         ]);
 
         $this->actingAs($this->admin)
@@ -108,7 +108,7 @@ class PicketScheduleTest extends TestCase
                 ->component('PicketSchedulePage')
                 ->where('schedules.0.jamMasuk', '07:00')
                 ->where('schedules.0.jamPulang', '12:00')
-                ->where('schedules.0.kegiatan', 'Piket gerbang sekolah'));
+                ->where('schedules.0.kegiatan', 'Piket gerbang madrasah'));
 
         $this->actingAs($this->admin)
             ->put("/picket-schedules/{$schedule->id}", [

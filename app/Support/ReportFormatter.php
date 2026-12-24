@@ -80,7 +80,7 @@ class ReportFormatter
             return 'Kepala Madrasah';
         }
 
-        return 'Kepala Sekolah';
+        return 'Kepala Madrasah';
     }
 
     public static function statusLabel(?string $status): string
@@ -359,23 +359,23 @@ class ReportFormatter
                 $out = fopen('php://output', 'w');
                 if ($out !== false) {
                     fwrite($out, "\xEF\xBB\xBF");
-                    fputcsv($out, [$setting->name]);
-                    fputcsv($out, [$title.' — '.$periodLabel.' | '.$targetLabel]);
+                    fputcsv($out, self::sanitizeSpreadsheetRow([$setting->name]));
+                    fputcsv($out, self::sanitizeSpreadsheetRow([$title.' — '.$periodLabel.' | '.$targetLabel]));
                     fputcsv($out, []);
-                    fputcsv($out, $headers);
+                    fputcsv($out, self::sanitizeSpreadsheetRow($headers));
                     foreach ($rows as $row) {
-                        fputcsv($out, $row);
+                        fputcsv($out, self::sanitizeSpreadsheetRow($row));
                     }
                     if ($summaryRow !== null) {
-                        fputcsv($out, $summaryRow);
+                        fputcsv($out, self::sanitizeSpreadsheetRow($summaryRow));
                     }
                     if ($summaryNote) {
                         fputcsv($out, []);
-                        fputcsv($out, [$summaryNote]);
+                        fputcsv($out, self::sanitizeSpreadsheetRow([$summaryNote]));
                     }
                     if ($legend) {
                         fputcsv($out, []);
-                        fputcsv($out, [$legend]);
+                        fputcsv($out, self::sanitizeSpreadsheetRow([$legend]));
                     }
                     fclose($out);
                 }
@@ -397,27 +397,53 @@ class ReportFormatter
         ): void {
             $writer = new Writer;
             $writer->openToFile('php://output');
-            $writer->addRow(Row::fromValues([$setting->name]));
-            $writer->addRow(Row::fromValues([$title.' — '.$periodLabel.' | '.$targetLabel]));
+            $writer->addRow(Row::fromValues(self::sanitizeSpreadsheetRow([$setting->name])));
+            $writer->addRow(Row::fromValues(self::sanitizeSpreadsheetRow([$title.' — '.$periodLabel.' | '.$targetLabel])));
             $writer->addRow(Row::fromValues([]));
-            $writer->addRow(Row::fromValues($headers));
+            $writer->addRow(Row::fromValues(self::sanitizeSpreadsheetRow($headers)));
             foreach ($rows as $row) {
-                $writer->addRow(Row::fromValues($row));
+                $writer->addRow(Row::fromValues(self::sanitizeSpreadsheetRow($row)));
             }
             if ($summaryRow !== null) {
-                $writer->addRow(Row::fromValues($summaryRow));
+                $writer->addRow(Row::fromValues(self::sanitizeSpreadsheetRow($summaryRow)));
             }
             if ($summaryNote) {
                 $writer->addRow(Row::fromValues([]));
-                $writer->addRow(Row::fromValues([$summaryNote]));
+                $writer->addRow(Row::fromValues(self::sanitizeSpreadsheetRow([$summaryNote])));
             }
             if ($legend) {
                 $writer->addRow(Row::fromValues([]));
-                $writer->addRow(Row::fromValues([$legend]));
+                $writer->addRow(Row::fromValues(self::sanitizeSpreadsheetRow([$legend])));
             }
             $writer->close();
         }, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
+    }
+
+    /**
+     * Prevent CSV/Excel formula injection (CWE-1236) by neutralizing cells that start
+     * with formula trigger characters while keeping numeric values and "-" placeholders intact.
+     *
+     * @param  list<string|int|float|null>  $row
+     * @return list<string|int|float|null>
+     */
+    public static function sanitizeSpreadsheetRow(array $row): array
+    {
+        return array_map(static fn (mixed $cell): mixed => self::sanitizeSpreadsheetCell($cell), $row);
+    }
+
+    public static function sanitizeSpreadsheetCell(mixed $value): mixed
+    {
+        if (! is_string($value) || $value === '' || $value === '-') {
+            return $value;
+        }
+
+        $firstChar = $value[0];
+        if (in_array($firstChar, ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$value;
+        }
+
+        return $value;
     }
 }

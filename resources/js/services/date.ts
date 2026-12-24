@@ -73,5 +73,5 @@ export function getPrincipalTitle(schoolName?: string): string {
   if (schoolName && /\b(madrasah|mi|mts|ma|mak)\b/i.test(schoolName)) {
     return 'Kepala Madrasah';
   }
-  return 'Kepala Sekolah';
+  return 'Kepala Madrasah';
 }

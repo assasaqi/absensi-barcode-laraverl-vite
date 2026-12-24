@@ -67,7 +67,7 @@ describe('buildScanSpeechText', () => {
       httpStatus: 422,
       code: 'NON_OPERATIONAL_DAY',
       tone: 'err',
-      headline: 'Bukan Hari Sekolah',
+      headline: 'Bukan Hari Madrasah',
       message: 'Presensi tidak dibuka hari ini.',
       entityName: 'Akmalul Amri',
       entityRoleLabel: 'Guru Pendidikan Pancasila',
@@ -76,9 +76,9 @@ describe('buildScanSpeechText', () => {
     });
 
     expect(notification).toEqual({
-      title: 'Maaf, hari ini bukan hari sekolah.',
+      title: 'Maaf, hari ini bukan hari madrasah.',
       detail: 'Presensi tidak dibuka.',
-      speech: 'Maaf, Akmalul Amri, hari ini bukan hari sekolah. Presensi tidak dibuka.',
+      speech: 'Maaf, Akmalul Amri, hari ini bukan hari madrasah. Presensi tidak dibuka.',
     });
   });
 
@@ -91,8 +91,8 @@ describe('buildScanSpeechText', () => {
         code: 'INVALID_TOKEN',
         tone: 'err',
         headline: 'QR Tidak Dikenali',
-        message: 'Kartu QR tidak terdaftar di data sekolah.',
+        message: 'Kartu QR tidak terdaftar di data madrasah.',
       }),
-    ).toBe('Maaf, QR tidak dikenali. Kartu QR tidak terdaftar di data sekolah.');
+    ).toBe('Maaf, QR tidak dikenali. Kartu QR tidak terdaftar di data madrasah.');
   });
 });

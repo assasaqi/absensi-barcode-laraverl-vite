@@ -11,16 +11,16 @@ class TeacherPicketSchedule extends Model
      * @var list<string>
      */
     public const KEGIATAN_OPTIONS = [
-        'Piket gerbang sekolah',
+        'Piket gerbang madrasah',
         'Piket kantor',
         'Piket kelas',
-        'Piket halaman sekolah',
-        'Piket kebersihan sekolah',
+        'Piket halaman madrasah',
+        'Piket kebersihan madrasah',
         'Piket kehadiran siswa',
         'Piket perpustakaan',
         'Piket UKS',
         'Piket ibadah',
-        'Piket kegiatan sekolah',
+        'Piket kegiatan madrasah',
     ];
 
     /**

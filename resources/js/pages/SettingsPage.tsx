@@ -1,10 +1,11 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Check, ImageSquare, PencilSimple, Plus, Power, Trash, UploadSimple } from '@phosphor-icons/react';
+import { ArrowsClockwise, Check, ImageSquare, MapPin, PencilSimple, Plus, Power, Trash, UploadSimple } from '@phosphor-icons/react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { DatePickerInput } from '../components/DatePickerInput';
 import { NativeDialog } from '../components/NativeDialog';
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu';
 import { TimePickerInput } from '../components/TimePickerInput';
+import { formatGeolocationError, requestCurrentPosition } from '../services/geolocation';
 import { AcademicYear, AttendanceRule, Holiday, Role, SharedPageProps, User } from '../types/attendance';
 
 type SettingsTab = 'school' | 'operational' | 'users' | 'holidays';
@@ -75,6 +76,8 @@ export default function SettingsPage() {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [locatingDevice, setLocatingDevice] = useState(false);
+  const [locationHelperMsg, setLocationHelperMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const ruleSavedRef = useRef(false);
 
@@ -101,6 +104,20 @@ export default function SettingsPage() {
     timezone: schoolSetting?.timezone ?? 'Asia/Jakarta',
     operational_days: schoolSetting?.operationalDays ?? [1, 2, 3, 4, 5],
     scan_cooldown_minutes: schoolSetting?.scanCooldownMinutes ?? 5,
+  });
+
+  const locationForm = useForm({
+    section: 'location',
+    piket_location_enabled: Boolean(schoolSetting?.piketLocationEnabled),
+    location_latitude:
+      schoolSetting?.locationLatitude !== null && schoolSetting?.locationLatitude !== undefined
+        ? String(schoolSetting.locationLatitude)
+        : '',
+    location_longitude:
+      schoolSetting?.locationLongitude !== null && schoolSetting?.locationLongitude !== undefined
+        ? String(schoolSetting.locationLongitude)
+        : '',
+    location_radius_meters: schoolSetting?.locationRadiusMeters ?? 100,
   });
 
   const ruleForm = useForm({
@@ -231,6 +248,66 @@ export default function SettingsPage() {
     profileForm.put('/settings/school', { preserveScroll: true });
   };
 
+  const handleCaptureCurrentLocation = async () => {
+    setLocatingDevice(true);
+    setLocationHelperMsg(null);
+    locationForm.clearErrors();
+    try {
+      const coords = await requestCurrentPosition();
+      locationForm.setData((data) => ({
+        ...data,
+        location_latitude: String(coords.latitude),
+        location_longitude: String(coords.longitude),
+      }));
+      setLocationHelperMsg({
+        tone: 'ok',
+        text: `Koordinat perangkat saat ini berhasil diambil (${coords.latitude}, ${coords.longitude}${
+          coords.accuracy ? `, akurasi ±${coords.accuracy} m` : ''
+        }). Klik Simpan Pengaturan Lokasi untuk menerapkan.`,
+      });
+    } catch (err) {
+      setLocationHelperMsg({
+        tone: 'err',
+        text: formatGeolocationError(err),
+      });
+    } finally {
+      setLocatingDevice(false);
+    }
+  };
+
+  const submitLocation = (e: FormEvent) => {
+    e.preventDefault();
+    setLocationHelperMsg(null);
+    locationForm.clearErrors();
+
+    const radius = Number(locationForm.data.location_radius_meters);
+    if (!Number.isFinite(radius) || radius < 10 || radius > 5000) {
+      locationForm.setError('location_radius_meters', 'Radius lokasi harus antara 10 sampai 5000 meter.');
+      return;
+    }
+
+    if (locationForm.data.piket_location_enabled) {
+      const lat = Number(locationForm.data.location_latitude);
+      const lng = Number(locationForm.data.location_longitude);
+      if (
+        locationForm.data.location_latitude.trim() === '' ||
+        locationForm.data.location_longitude.trim() === '' ||
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng)
+      ) {
+        locationForm.setError(
+          'location_latitude',
+          'Koordinat lintang dan bujur wajib diisi saat pembatasan lokasi diaktifkan.',
+        );
+        return;
+      }
+    }
+
+    locationForm.put('/settings/school', {
+      preserveScroll: true,
+    });
+  };
+
   const submitRule = (e: FormEvent) => {
     e.preventDefault();
 
@@ -331,7 +408,7 @@ export default function SettingsPage() {
             aria-selected={tab === 'school'}
             onClick={() => switchTab('school')}
           >
-            Profil Sekolah
+            Profil Madrasah
           </button>
           <button
             type="button"
@@ -364,9 +441,9 @@ export default function SettingsPage() {
 
         {tab === 'school' && (
           <div className="school-profile-layout">
-            <section className="panel school-profile-media" aria-label="Logo Sekolah">
+            <section className="panel school-profile-media" aria-label="Logo Madrasah">
               <div>
-                <h2 className="panel-title panel-title-tight">Logo Sekolah</h2>
+                <h2 className="panel-title panel-title-tight">Logo Madrasah</h2>
                 <div className="cell-sub">Kop surat PDF</div>
               </div>
               <div className="school-profile-logo">
@@ -399,7 +476,6 @@ export default function SettingsPage() {
                   disabled={uploadingLogo}
                   onClick={() => logoInputRef.current?.click()}
                 >
-                  <md-ripple />
                   <UploadSimple size={18} className="icon-teal" aria-hidden="true" />
                   <span>{uploadingLogo ? 'Mengunggah...' : 'Unggah Logo'}</span>
                 </button>
@@ -409,8 +485,8 @@ export default function SettingsPage() {
                     className="btn btn-danger"
                     onClick={() =>
                       setConfirmState({
-                        title: 'Hapus Logo Sekolah',
-                        message: 'Logo sekolah akan dihapus dari kop surat PDF. Anda dapat mengunggah ulang kapan saja.',
+                        title: 'Hapus Logo Madrasah',
+                        message: 'Logo madrasah akan dihapus dari kop surat PDF. Anda dapat mengunggah ulang kapan saja.',
                         confirmLabel: 'Hapus Logo',
                         danger: true,
                         onConfirm: () => router.delete('/settings/school/logo', { preserveScroll: true }),
@@ -424,15 +500,15 @@ export default function SettingsPage() {
               </div>
             </section>
 
-            <form onSubmit={submitProfile} className="panel school-profile-body" aria-label="Identitas Sekolah dan Kop Surat">
+            <form onSubmit={submitProfile} className="panel school-profile-body" aria-label="Identitas Madrasah dan Kop Surat">
               <div>
-                <h2 className="panel-title panel-title-tight">Identitas Sekolah &amp; Kop Riwayat</h2>
+                <h2 className="panel-title panel-title-tight">Identitas Madrasah &amp; Kop Riwayat</h2>
                 <div className="cell-sub">Ditampilkan pada aplikasi dan kepala surat ekspor PDF</div>
               </div>
 
               <div className="grid-2">
                 <div className="field">
-                  <label htmlFor="sch-name">Nama Sekolah</label>
+                  <label htmlFor="sch-name">Nama Madrasah</label>
                   <input
                     id="sch-name"
                     type="text"
@@ -456,7 +532,7 @@ export default function SettingsPage() {
               </div>
 
               <div className="field">
-                <label htmlFor="sch-addr">Alamat Sekolah</label>
+                <label htmlFor="sch-addr">Alamat Madrasah</label>
                 <input
                   id="sch-addr"
                   type="text"
@@ -468,7 +544,7 @@ export default function SettingsPage() {
 
               <div className="grid-2">
                 <div className="field">
-                  <label htmlFor="sch-kepsek">Nama Kepala Sekolah</label>
+                  <label htmlFor="sch-kepsek">Nama Kepala Madrasah</label>
                   <input
                     id="sch-kepsek"
                     type="text"
@@ -478,7 +554,7 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="sch-nip">PegID Kepala Sekolah</label>
+                  <label htmlFor="sch-nip">PegID Kepala Madrasah</label>
                   <input
                     id="sch-nip"
                     type="text"
@@ -491,8 +567,7 @@ export default function SettingsPage() {
 
               <div className="form-actions">
                 <button type="submit" className="btn btn-primary" disabled={profileForm.processing}>
-                  <md-ripple />
-                  <span>{profileForm.processing ? 'Menyimpan...' : 'Simpan Profil Sekolah'}</span>
+                  <span>{profileForm.processing ? 'Menyimpan...' : 'Simpan Profil Madrasah'}</span>
                 </button>
               </div>
             </form>
@@ -508,7 +583,6 @@ export default function SettingsPage() {
                   <div className="panel-table-meta">Menentukan rombongan belajar aktif dan cakupan Wali Kelas</div>
                 </div>
                 <button type="button" className="btn btn-primary" onClick={() => setYearModalOpen(true)}>
-                  <md-ripple />
                   <Plus size={18} aria-hidden="true" />
                   <span>Tambah</span>
                 </button>
@@ -576,7 +650,6 @@ export default function SettingsPage() {
                   <div className="panel-table-meta">Aturan harian atau khusus hari tertentu (misalnya Jumat)</div>
                 </div>
                 <button type="button" className="btn btn-primary" onClick={openRuleCreate}>
-                  <md-ripple />
                   <Plus size={18} aria-hidden="true" />
                   <span>Tambah</span>
                 </button>
@@ -649,6 +722,105 @@ export default function SettingsPage() {
                 </table>
               </div>
             </section>
+
+            <form onSubmit={submitLocation} className="panel school-profile-body" aria-label="Lokasi Presensi Petugas Piket">
+              <div className="panel-table-head" style={{ padding: 0, borderBottom: 0 }}>
+                <div>
+                  <h2 className="panel-title panel-title-tight">Lokasi Presensi Petugas Piket</h2>
+                  <div className="cell-sub">
+                    Jika diaktifkan, Petugas Piket hanya dapat memindai QR dan mencatat presensi saat berada di dalam radius koordinat madrasah.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-tonal"
+                  disabled={locatingDevice}
+                  onClick={handleCaptureCurrentLocation}
+                >
+                  {locatingDevice ? (
+                    <ArrowsClockwise size={16} aria-hidden="true" />
+                  ) : (
+                    <MapPin size={16} className="icon-teal" aria-hidden="true" />
+                  )}
+                  <span>{locatingDevice ? 'Membaca GPS...' : 'Gunakan Lokasi Saat Ini'}</span>
+                </button>
+              </div>
+
+              <div className="field">
+                <label className="checkbox-pill" htmlFor="loc-enabled" style={{ width: 'fit-content' }}>
+                  <input
+                    id="loc-enabled"
+                    type="checkbox"
+                    checked={locationForm.data.piket_location_enabled}
+                    onChange={(e) => locationForm.setData('piket_location_enabled', e.target.checked)}
+                  />
+                  <span>Aktifkan wajib lokasi GPS untuk Petugas Piket</span>
+                </label>
+              </div>
+
+              <div className="grid-3">
+                <div className="field">
+                  <label htmlFor="loc-lat">Garis Lintang (Latitude)</label>
+                  <input
+                    id="loc-lat"
+                    type="number"
+                    step="any"
+                    className="control-input mono"
+                    placeholder="-8.6500000"
+                    value={locationForm.data.location_latitude}
+                    onChange={(e) => locationForm.setData('location_latitude', e.target.value)}
+                  />
+                  {locationForm.errors.location_latitude && (
+                    <span className="error-msg">{locationForm.errors.location_latitude}</span>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor="loc-lng">Garis Bujur (Longitude)</label>
+                  <input
+                    id="loc-lng"
+                    type="number"
+                    step="any"
+                    className="control-input mono"
+                    placeholder="116.5300000"
+                    value={locationForm.data.location_longitude}
+                    onChange={(e) => locationForm.setData('location_longitude', e.target.value)}
+                  />
+                  {locationForm.errors.location_longitude && (
+                    <span className="error-msg">{locationForm.errors.location_longitude}</span>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor="loc-radius">Radius Maksimal (meter)</label>
+                  <input
+                    id="loc-radius"
+                    type="number"
+                    min={10}
+                    max={5000}
+                    className="control-input num"
+                    value={locationForm.data.location_radius_meters}
+                    onChange={(e) => locationForm.setData('location_radius_meters', Number(e.target.value))}
+                  />
+                  {locationForm.errors.location_radius_meters && (
+                    <span className="error-msg">{locationForm.errors.location_radius_meters}</span>
+                  )}
+                </div>
+              </div>
+
+              {locationHelperMsg && (
+                <div className="feedback-card" data-tone={locationHelperMsg.tone} role="status">
+                  <MapPin size={18} weight="fill" aria-hidden="true" />
+                  <span>{locationHelperMsg.text}</span>
+                </div>
+              )}
+
+              <div className="form-actions">
+                <button type="submit" className="btn btn-primary" disabled={locationForm.processing}>
+                  <span>{locationForm.processing ? 'Menyimpan...' : 'Simpan Pengaturan Lokasi'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         )}
 
@@ -660,7 +832,6 @@ export default function SettingsPage() {
                 <div className="panel-table-meta">Kelola akun Super Admin, Petugas Piket, dan PIN keluar Pemindai QR. Akun guru dikelola dari menu Data Guru.</div>
               </div>
               <button type="button" className="btn btn-primary" onClick={openUserCreate}>
-                <md-ripple />
                 <Plus size={18} aria-hidden="true" />
                 <span>Tambah</span>
               </button>
@@ -758,7 +929,6 @@ export default function SettingsPage() {
                 <div className="panel-table-meta">Pemindaian QR dan Alpa otomatis dilewati pada tanggal ini</div>
               </div>
               <button type="button" className="btn btn-primary" onClick={() => setHolidayModalOpen(true)}>
-                <md-ripple />
                 <Plus size={18} aria-hidden="true" />
                 <span>Tambah</span>
               </button>
@@ -790,7 +960,7 @@ export default function SettingsPage() {
                         <td style={{ fontWeight: 600 }}>{h.name}</td>
                         <td>
                           <span className="status-tag" data-tone={h.isNational ? 'info' : 'neutral'}>
-                            {h.isNational ? 'Nasional' : 'Sekolah'}
+                            {h.isNational ? 'Nasional' : 'Madrasah'}
                           </span>
                         </td>
                         <td className="cell-sub">{h.description || '-'}</td>
@@ -883,7 +1053,7 @@ export default function SettingsPage() {
               <div className="grid-2">
                 <div className="field">
                   <label htmlFor="usr-pass">
-                    Kata Sandi {editingUser ? '(kosongkan jika tidak diubah)' : '(min. 6 karakter)'}
+                    Kata Sandi {editingUser ? '(kosongkan jika tidak diubah)' : '(min. 8 karakter)'}
                   </label>
                   <input
                     id="usr-pass"
@@ -892,22 +1062,22 @@ export default function SettingsPage() {
                     value={userForm.data.password}
                     onChange={(e) => userForm.setData('password', e.target.value)}
                     required={!editingUser}
-                    minLength={6}
+                    minLength={8}
                   />
                   {userForm.errors.password && <span className="error-msg">{userForm.errors.password}</span>}
                 </div>
                 <div className="field">
                   <label htmlFor="usr-pin">
-                    PIN Pemindai QR {editingUser ? '(opsional / ganti)' : '(min. 4 digit, opsional)'}
+                    PIN Pemindai QR {editingUser ? '(opsional / ganti)' : '(min. 6 digit, opsional)'}
                   </label>
                   <input
                     id="usr-pin"
                     type="password"
                     className="control-input mono"
-                    placeholder="4–16 karakter"
+                    placeholder="6–16 karakter"
                     value={userForm.data.kiosk_pin}
                     onChange={(e) => userForm.setData('kiosk_pin', e.target.value)}
-                    minLength={4}
+                    minLength={6}
                     maxLength={16}
                     inputMode="numeric"
                   />
@@ -1057,7 +1227,7 @@ export default function SettingsPage() {
 
                 <div className="field">
                   <span className="rule-ops-label">Hari Aktif</span>
-                  <div className="rule-day-row" role="group" aria-label="Hari aktif sekolah">
+                  <div className="rule-day-row" role="group" aria-label="Hari aktif madrasah">
                     {WEEKDAYS.map((day) => (
                       <label key={day.id} className="checkbox-pill checkbox-pill-compact" title={day.label}>
                         <input
@@ -1136,7 +1306,7 @@ export default function SettingsPage() {
                 onChange={(e) => holidayForm.setData('is_national', e.target.value === '1')}
               >
                 <option value="1">Libur Nasional</option>
-                <option value="0">Libur Sekolah</option>
+                <option value="0">Libur Madrasah</option>
               </select>
             </div>
             <div className="field">

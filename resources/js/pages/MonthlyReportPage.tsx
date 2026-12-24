@@ -510,7 +510,6 @@ export default function MonthlyReportPage() {
                   aria-label={`Pratinjau PDF matriks ${filteredEntities.length} guru`}
                   title={`Pratinjau PDF matriks ${filteredEntities.length} guru`}
                 >
-                  <md-ripple />
                   <GridFour size={20} className="icon-blue" aria-hidden="true" />
                 </button>
               )}
@@ -530,7 +529,6 @@ export default function MonthlyReportPage() {
                     : `Pratinjau PDF matriks ${filteredEntities.length} siswa`
                 }
               >
-                <md-ripple />
                 <FilePdf size={20} className="icon-red" aria-hidden="true" />
               </button>
             </div>

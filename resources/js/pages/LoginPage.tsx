@@ -1,7 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
 import { Eye, EyeSlash, SignIn } from '@phosphor-icons/react';
 import { FormEvent, useState } from 'react';
-import brandLogoVertical from '../../images/logo-presensiqr-vertical.png';
+import brandLogoVertical from '../../images/logo-presensiqr-vertical.webp';
 
 export default function LoginPage() {
   const { data, setData, post, processing, errors } = useForm({
@@ -76,12 +76,15 @@ export default function LoginPage() {
           </div>
 
           <button type="submit" className="btn btn-primary login-submit-btn" disabled={processing}>
-            <md-ripple />
             <SignIn size={18} aria-hidden="true" />
             <span>{processing ? 'Memverifikasi...' : 'Masuk'}</span>
           </button>
         </form>
       </main>
+
+      <footer className="login-footer">
+        &copy; RASMANTECH 2026
+      </footer>
     </div>
   );
 }

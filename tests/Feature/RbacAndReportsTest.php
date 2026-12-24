@@ -12,6 +12,7 @@ use App\Models\TeachingSchedule;
 use App\Models\User;
 use App\Services\GenerateAlpaService;
 use App\Services\TeachingScheduleService;
+use App\Support\ReportFormatter;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -90,184 +91,198 @@ class RbacAndReportsTest extends TestCase
 
     public function test_piket_can_manage_teacher_and_student_attendance_actions(): void
     {
-        $this->actingAs($this->piket);
+        $timezone = SchoolSetting::current()->timezone ?: 'Asia/Jakarta';
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-05 08:00:00', $timezone));
 
-        $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
-        $student = Student::query()->where('is_active', true)->firstOrFail();
+        try {
+            $this->actingAs($this->piket);
 
-        // Petugas piket dapat menginput ketidakhadiran guru dan siswa seperti admin.
-        $this->post('/attendances/manual', [
-            'date' => '2026-08-05',
-            'attendable_type' => 'teacher',
-            'attendable_id' => $teacher->id,
-            'status' => 'izin',
-            'notes' => 'Izin guru dari piket',
-        ])->assertRedirect()->assertSessionHas('success');
-        $this->post('/attendances/manual', [
-            'date' => '2026-08-05',
-            'attendable_type' => 'student',
-            'attendable_id' => $student->id,
-            'status' => 'sakit',
-            'notes' => 'Sakit dari piket',
-        ])->assertRedirect()->assertSessionHas('success');
+            $teacher = Teacher::query()->where('is_active', true)->firstOrFail();
+            $student = Student::query()->where('is_active', true)->firstOrFail();
 
-        $teacherAttendance = Attendance::query()
-            ->where('date', '2026-08-05')
-            ->where('attendable_type', 'teacher')
-            ->where('attendable_id', $teacher->id)
-            ->firstOrFail();
-        $studentAttendance = Attendance::query()
-            ->where('date', '2026-08-05')
-            ->where('attendable_type', 'student')
-            ->where('attendable_id', $student->id)
-            ->firstOrFail();
+            // Petugas piket dapat menginput ketidakhadiran guru dan siswa seperti admin.
+            $this->post('/attendances/manual', [
+                'date' => '2026-08-05',
+                'attendable_type' => 'teacher',
+                'attendable_id' => $teacher->id,
+                'status' => 'izin',
+                'notes' => 'Izin guru dari piket',
+            ])->assertRedirect()->assertSessionHas('success');
+            $this->post('/attendances/manual', [
+                'date' => '2026-08-05',
+                'attendable_type' => 'student',
+                'attendable_id' => $student->id,
+                'status' => 'sakit',
+                'notes' => 'Sakit dari piket',
+            ])->assertRedirect()->assertSessionHas('success');
 
-        $this->assertSame('izin', $teacherAttendance->status);
-        $this->assertSame($this->piket->id, (int) $teacherAttendance->recorded_by);
-        $this->assertDatabaseHas('attendance_logs', [
-            'attendance_id' => $teacherAttendance->id,
-            'actor_id' => $this->piket->id,
-            'action' => 'manual_create',
-        ]);
-        $this->assertSame('sakit', $studentAttendance->status);
-        $this->assertSame($this->piket->id, (int) $studentAttendance->recorded_by);
-        $this->assertDatabaseHas('attendance_logs', [
-            'attendance_id' => $studentAttendance->id,
-            'actor_id' => $this->piket->id,
-            'action' => 'manual_create',
-        ]);
+            $teacherAttendance = Attendance::query()
+                ->where('date', '2026-08-05')
+                ->where('attendable_type', 'teacher')
+                ->where('attendable_id', $teacher->id)
+                ->firstOrFail();
+            $studentAttendance = Attendance::query()
+                ->where('date', '2026-08-05')
+                ->where('attendable_type', 'student')
+                ->where('attendable_id', $student->id)
+                ->firstOrFail();
 
-        // Petugas piket dapat mengoreksi status, jam, dan catatan kehadiran.
-        $this->put("/attendances/{$teacherAttendance->id}", [
-            'status' => 'dinas',
-            'check_in' => null,
-            'check_out' => null,
-            'notes' => 'Rapat dinas dari piket',
-            'reason' => 'Koreksi piket guru',
-        ])->assertRedirect()->assertSessionHas('success');
-        $this->put("/attendances/{$studentAttendance->id}", [
-            'status' => 'izin',
-            'check_in' => null,
-            'check_out' => null,
-            'notes' => 'Izin keluarga dari piket',
-            'reason' => 'Koreksi piket siswa',
-        ])->assertRedirect()->assertSessionHas('success');
+            $this->assertSame('izin', $teacherAttendance->status);
+            $this->assertSame($this->piket->id, (int) $teacherAttendance->recorded_by);
+            $this->assertDatabaseHas('attendance_logs', [
+                'attendance_id' => $teacherAttendance->id,
+                'actor_id' => $this->piket->id,
+                'action' => 'manual_create',
+            ]);
+            $this->assertSame('sakit', $studentAttendance->status);
+            $this->assertSame($this->piket->id, (int) $studentAttendance->recorded_by);
+            $this->assertDatabaseHas('attendance_logs', [
+                'attendance_id' => $studentAttendance->id,
+                'actor_id' => $this->piket->id,
+                'action' => 'manual_create',
+            ]);
 
-        $teacherAttendance->refresh();
-        $studentAttendance->refresh();
-        $this->assertSame('dinas', $teacherAttendance->status);
-        $this->assertNull($teacherAttendance->check_in);
-        $this->assertSame('Rapat dinas dari piket', $teacherAttendance->notes);
-        $this->assertSame($this->piket->id, (int) $teacherAttendance->updated_by);
-        $this->assertDatabaseHas('attendance_logs', [
-            'attendance_id' => $teacherAttendance->id,
-            'actor_id' => $this->piket->id,
-            'action' => 'admin_correction',
-            'reason' => 'Koreksi piket guru',
-        ]);
-        $this->assertSame('izin', $studentAttendance->status);
-        $this->assertSame('Izin keluarga dari piket', $studentAttendance->notes);
-        $this->assertSame($this->piket->id, (int) $studentAttendance->updated_by);
-        $this->assertDatabaseHas('attendance_logs', [
-            'attendance_id' => $studentAttendance->id,
-            'actor_id' => $this->piket->id,
-            'action' => 'admin_correction',
-            'reason' => 'Koreksi piket siswa',
-        ]);
+            // Petugas piket dapat mengoreksi status, jam, dan catatan kehadiran.
+            $this->put("/attendances/{$teacherAttendance->id}", [
+                'status' => 'dinas',
+                'check_in' => null,
+                'check_out' => null,
+                'notes' => 'Rapat dinas dari piket',
+                'reason' => 'Koreksi piket guru',
+            ])->assertRedirect()->assertSessionHas('success');
+            $this->put("/attendances/{$studentAttendance->id}", [
+                'status' => 'izin',
+                'check_in' => null,
+                'check_out' => null,
+                'notes' => 'Izin keluarga dari piket',
+                'reason' => 'Koreksi piket siswa',
+            ])->assertRedirect()->assertSessionHas('success');
 
-        // Edit catatan saja tetap didukung untuk Petugas Piket.
-        $this->patch("/attendances/{$teacherAttendance->id}/notes", [
-            'notes' => 'Catatan guru diperbarui piket',
-        ])->assertRedirect()->assertSessionHas('success');
-        $this->assertSame('Catatan guru diperbarui piket', $teacherAttendance->fresh()->notes);
-        $this->assertDatabaseHas('attendance_logs', [
-            'attendance_id' => $teacherAttendance->id,
-            'actor_id' => $this->piket->id,
-            'action' => 'admin_correction',
-            'reason' => 'Edit catatan kehadiran',
-        ]);
+            $teacherAttendance->refresh();
+            $studentAttendance->refresh();
+            $this->assertSame('dinas', $teacherAttendance->status);
+            $this->assertNull($teacherAttendance->check_in);
+            $this->assertSame('Rapat dinas dari piket', $teacherAttendance->notes);
+            $this->assertSame($this->piket->id, (int) $teacherAttendance->updated_by);
+            $this->assertDatabaseHas('attendance_logs', [
+                'attendance_id' => $teacherAttendance->id,
+                'actor_id' => $this->piket->id,
+                'action' => 'admin_correction',
+                'reason' => 'Koreksi piket guru',
+            ]);
+            $this->assertSame('izin', $studentAttendance->status);
+            $this->assertSame('Izin keluarga dari piket', $studentAttendance->notes);
+            $this->assertSame($this->piket->id, (int) $studentAttendance->updated_by);
+            $this->assertDatabaseHas('attendance_logs', [
+                'attendance_id' => $studentAttendance->id,
+                'actor_id' => $this->piket->id,
+                'action' => 'admin_correction',
+                'reason' => 'Koreksi piket siswa',
+            ]);
 
-        // Catatan wajib tetap divalidasi untuk status Sakit/Izin/Dinas.
-        $this->put("/attendances/{$studentAttendance->id}", [
-            'status' => 'sakit',
-            'notes' => '',
-            'reason' => 'Uji validasi catatan',
-        ])->assertSessionHasErrors('notes');
-        $this->assertSame('izin', $studentAttendance->fresh()->status);
+            // Edit catatan saja tetap didukung untuk Petugas Piket.
+            $this->patch("/attendances/{$teacherAttendance->id}/notes", [
+                'notes' => 'Catatan guru diperbarui piket',
+            ])->assertRedirect()->assertSessionHas('success');
+            $this->assertSame('Catatan guru diperbarui piket', $teacherAttendance->fresh()->notes);
+            $this->assertDatabaseHas('attendance_logs', [
+                'attendance_id' => $teacherAttendance->id,
+                'actor_id' => $this->piket->id,
+                'action' => 'admin_correction',
+                'reason' => 'Edit catatan kehadiran',
+            ]);
 
-        // Penutupan alpa otomatis tetap khusus Super Admin.
-        $this->post('/attendances/generate-absent', ['date' => '2026-08-05'])->assertForbidden();
+            // Catatan wajib tetap divalidasi untuk status Sakit/Izin/Dinas.
+            $this->put("/attendances/{$studentAttendance->id}", [
+                'status' => 'sakit',
+                'notes' => '',
+                'reason' => 'Uji validasi catatan',
+            ])->assertSessionHasErrors('notes');
+            $this->assertSame('izin', $studentAttendance->fresh()->status);
+
+            // Penutupan alpa otomatis tetap khusus Super Admin.
+            $this->post('/attendances/generate-absent', ['date' => '2026-08-05'])->assertForbidden();
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
     }
 
     public function test_wali_kelas_is_strictly_scoped_to_homeroom_class_including_cards(): void
     {
-        $this->actingAs($this->wali);
+        $timezone = SchoolSetting::current()->timezone ?: 'Asia/Jakarta';
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-05 08:00:00', $timezone));
 
-        $this->get('/teachers')->assertForbidden();
-        $this->get('/kiosk')->assertForbidden();
-        $this->get('/reports/daily')->assertOk();
-        $this->get('/reports/monthly')->assertOk();
-        $this->get('/reports/monthly?target=teacher')->assertOk();
-        $this->get('/reports/logs')->assertForbidden();
-        $this->get('/cards')->assertOk();
+        try {
+            $this->actingAs($this->wali);
 
-        // Find student in VII-A (homeroom) vs VIII-B (other class)
-        $class7A = SchoolClass::query()->where('name', 'VII-A')->firstOrFail();
-        $class8B = SchoolClass::query()->where('name', 'VIII-B')->firstOrFail();
+            $this->get('/teachers')->assertForbidden();
+            $this->get('/kiosk')->assertForbidden();
+            $this->get('/reports/daily')->assertOk();
+            $this->get('/reports/monthly')->assertOk();
+            $this->get('/reports/monthly?target=teacher')->assertOk();
+            $this->get('/reports/logs')->assertForbidden();
+            $this->get('/cards')->assertOk();
 
-        $student7A = Student::query()->where('class_id', $class7A->id)->where('is_active', true)->firstOrFail();
-        $student8B = Student::query()->where('class_id', $class8B->id)->where('is_active', true)->firstOrFail();
+            // Find student in VII-A (homeroom) vs VIII-B (other class)
+            $class7A = SchoolClass::query()->where('name', 'VII-A')->firstOrFail();
+            $class8B = SchoolClass::query()->where('name', 'VIII-B')->firstOrFail();
 
-        // Cannot submit dinas
-        $this->post('/attendances/manual', [
-            'date' => '2026-08-05',
-            'attendable_type' => 'student',
-            'attendable_id' => $student7A->id,
-            'status' => 'dinas',
-        ])->assertForbidden();
+            $student7A = Student::query()->where('class_id', $class7A->id)->where('is_active', true)->firstOrFail();
+            $student8B = Student::query()->where('class_id', $class8B->id)->where('is_active', true)->firstOrFail();
 
-        // Cannot submit student in VIII-B
-        $this->post('/attendances/manual', [
-            'date' => '2026-08-05',
-            'attendable_type' => 'student',
-            'attendable_id' => $student8B->id,
-            'status' => 'sakit',
-        ])->assertForbidden();
+            // Cannot submit dinas
+            $this->post('/attendances/manual', [
+                'date' => '2026-08-05',
+                'attendable_type' => 'student',
+                'attendable_id' => $student7A->id,
+                'status' => 'dinas',
+            ])->assertForbidden();
 
-        // Can submit Sakit for student in VII-A
-        $this->post('/attendances/manual', [
-            'date' => '2026-08-05',
-            'attendable_type' => 'student',
-            'attendable_id' => $student7A->id,
-            'status' => 'sakit',
-            'notes' => 'Demam tinggi',
-        ])->assertRedirect();
+            // Cannot submit student in VIII-B
+            $this->post('/attendances/manual', [
+                'date' => '2026-08-05',
+                'attendable_type' => 'student',
+                'attendable_id' => $student8B->id,
+                'status' => 'sakit',
+            ])->assertForbidden();
 
-        $this->assertDatabaseHas('attendances', [
-            'date' => '2026-08-05',
-            'attendable_type' => 'student',
-            'attendable_id' => $student7A->id,
-            'status' => 'sakit',
-        ]);
+            // Can submit Sakit for student in VII-A
+            $this->post('/attendances/manual', [
+                'date' => '2026-08-05',
+                'attendable_type' => 'student',
+                'attendable_id' => $student7A->id,
+                'status' => 'sakit',
+                'notes' => 'Demam tinggi',
+            ])->assertRedirect();
 
-        // Cannot export teachers or VIII-B reports/cards
-        $this->get('/reports/export?type=daily&target=teacher&format=xlsx')->assertForbidden();
-        $this->get("/reports/export?type=daily&target=student&class_id={$class8B->id}&format=xlsx")->assertForbidden();
-        $this->get('/cards/export-pdf?target=teacher')->assertForbidden();
-        $this->get("/cards/export-pdf?target=student&class_id={$class8B->id}")->assertForbidden();
+            $this->assertDatabaseHas('attendances', [
+                'date' => '2026-08-05',
+                'attendable_type' => 'student',
+                'attendable_id' => $student7A->id,
+                'status' => 'sakit',
+            ]);
 
-        // Rekap bulanan: guru & siswa kelas lain ditolak, siswa perwalian sendiri boleh diunduh
-        $teacher = Teacher::query()->firstOrFail();
-        $this->get("/reports/monthly/export?target=teacher&entity_id={$teacher->id}&format=pdf")->assertForbidden();
-        $this->get("/reports/monthly/export?target=student&entity_id={$student8B->id}&format=xlsx")->assertForbidden();
-        $ownMonthlyPdf = $this->get("/reports/monthly/export?target=student&entity_id={$student7A->id}&format=pdf");
-        $ownMonthlyPdf->assertOk();
-        $this->assertStringContainsString('application/pdf', (string) $ownMonthlyPdf->headers->get('Content-Type'));
+            // Cannot export teachers or VIII-B reports/cards
+            $this->get('/reports/export?type=daily&target=teacher&format=xlsx')->assertForbidden();
+            $this->get("/reports/export?type=daily&target=student&class_id={$class8B->id}&format=xlsx")->assertForbidden();
+            $this->get('/cards/export-pdf?target=teacher')->assertForbidden();
+            $this->get("/cards/export-pdf?target=student&class_id={$class8B->id}")->assertForbidden();
 
-        // CAN export cards PDF for own homeroom class VII-A
-        $ownCardsPdf = $this->get("/cards/export-pdf?target=student&class_id={$class7A->id}");
-        $ownCardsPdf->assertOk();
-        $this->assertStringContainsString('application/pdf', (string) $ownCardsPdf->headers->get('Content-Type'));
+            // Rekap bulanan: guru & siswa kelas lain ditolak, siswa perwalian sendiri boleh diunduh
+            $teacher = Teacher::query()->firstOrFail();
+            $this->get("/reports/monthly/export?target=teacher&entity_id={$teacher->id}&format=pdf")->assertForbidden();
+            $this->get("/reports/monthly/export?target=student&entity_id={$student8B->id}&format=xlsx")->assertForbidden();
+            $ownMonthlyPdf = $this->get("/reports/monthly/export?target=student&entity_id={$student7A->id}&format=pdf");
+            $ownMonthlyPdf->assertOk();
+            $this->assertStringContainsString('application/pdf', (string) $ownMonthlyPdf->headers->get('Content-Type'));
+
+            // CAN export cards PDF for own homeroom class VII-A
+            $ownCardsPdf = $this->get("/cards/export-pdf?target=student&class_id={$class7A->id}");
+            $ownCardsPdf->assertOk();
+            $this->assertStringContainsString('application/pdf', (string) $ownCardsPdf->headers->get('Content-Type'));
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
     }
 
     public function test_kiosk_and_dashboard_do_not_expose_qr_tokens(): void
@@ -308,13 +323,22 @@ class RbacAndReportsTest extends TestCase
         Storage::fake('public');
         $this->actingAs($this->admin);
 
-        // Create a new Piket user with custom Kiosk PIN
+        // Sandi < 8 karakter dan PIN < 6 digit ditolak
+        $this->post('/users', [
+            'name' => 'Piket Lemah',
+            'username' => '50202062186098',
+            'role' => 'piket',
+            'password' => '1234567',
+            'kiosk_pin' => '1234',
+        ])->assertSessionHasErrors(['password', 'kiosk_pin']);
+
+        // Create a new Piket user with custom Kiosk PIN (min. 6 digit)
         $this->post('/users', [
             'name' => 'Piket Sore',
             'username' => '50202062186099',
             'role' => 'piket',
             'password' => 'secret123',
-            'kiosk_pin' => '5678',
+            'kiosk_pin' => '567890',
         ])->assertRedirect();
 
         $newUser = User::query()->where('username', '50202062186099')->firstOrFail();
@@ -585,12 +609,12 @@ class RbacAndReportsTest extends TestCase
         $this->assertStringContainsString('Belum Absen: 0', $teacherFlat);
         $this->assertStringContainsString('Tidak Ada Jadwal: 0', $teacherFlat);
 
-        // Rentang libur sekolah: Senin–Rabu, 24–26 Agustus 2026.
+        // Rentang libur madrasah: Senin–Rabu, 24–26 Agustus 2026.
         Holiday::create([
             'date' => '2026-08-24',
             'end_date' => '2026-08-26',
             'name' => 'Libur Semester Ganjil',
-            'description' => 'Libur sekolah di tengah semester',
+            'description' => 'Libur madrasah di tengah semester',
             'is_national' => false,
         ]);
 
@@ -628,7 +652,7 @@ class RbacAndReportsTest extends TestCase
         $studentFlat = implode("\n", array_map(fn ($row) => implode(' | ', array_map('strval', $row)), $studentRows));
         $this->assertStringContainsString('Libur: 8', $studentFlat);
 
-        // Minggu, 23 Agustus 2026: hari non-operasional (bukan hari sekolah).
+        // Minggu, 23 Agustus 2026: hari non-operasional (bukan hari madrasah).
         $this->get('/reports/daily?target=teacher&date=2026-08-23')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
@@ -663,50 +687,63 @@ class RbacAndReportsTest extends TestCase
 
     public function test_admin_can_update_notes_and_absence_statuses_require_notes(): void
     {
-        $this->actingAs($this->admin);
-
+        $timezone = SchoolSetting::current()->timezone ?: 'Asia/Jakarta';
         $attendance = Attendance::query()->firstOrFail();
-        $attendance->update(['status' => 'izin', 'notes' => null]);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse($attendance->date->format('Y-m-d').' 08:00:00', $timezone));
 
-        $this->put("/attendances/{$attendance->id}", [
-            'status' => 'izin',
-            'check_in' => '',
-            'check_out' => '',
-            'notes' => '',
-            'reason' => 'Uji validasi catatan',
-        ])->assertSessionHasErrors('notes');
+        try {
+            $this->actingAs($this->admin);
 
-        $this->patch("/attendances/{$attendance->id}/notes", ['notes' => ''])
-            ->assertSessionHasErrors('notes');
+            $attendance->update(['status' => 'izin', 'notes' => null]);
 
-        $this->patch("/attendances/{$attendance->id}/notes", ['notes' => 'Surat izin dari dokter'])
-            ->assertRedirect()
-            ->assertSessionHas('success');
+            $this->put("/attendances/{$attendance->id}", [
+                'status' => 'izin',
+                'check_in' => '',
+                'check_out' => '',
+                'notes' => '',
+                'reason' => 'Uji validasi catatan',
+            ])->assertSessionHasErrors('notes');
 
-        $this->assertDatabaseHas('attendances', [
-            'id' => $attendance->id,
-            'notes' => 'Surat izin dari dokter',
-        ]);
-        $this->assertDatabaseHas('attendance_logs', [
-            'attendance_id' => $attendance->id,
-            'action' => 'admin_correction',
-            'reason' => 'Edit catatan kehadiran',
-        ]);
+            $this->patch("/attendances/{$attendance->id}/notes", ['notes' => ''])
+                ->assertSessionHasErrors('notes');
+
+            $this->patch("/attendances/{$attendance->id}/notes", ['notes' => 'Surat izin dari dokter'])
+                ->assertRedirect()
+                ->assertSessionHas('success');
+
+            $this->assertDatabaseHas('attendances', [
+                'id' => $attendance->id,
+                'notes' => 'Surat izin dari dokter',
+            ]);
+            $this->assertDatabaseHas('attendance_logs', [
+                'attendance_id' => $attendance->id,
+                'action' => 'admin_correction',
+                'reason' => 'Edit catatan kehadiran',
+            ]);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
     }
 
     public function test_admin_correction_creates_audit_log_and_exports_work(): void
     {
-        $this->actingAs($this->admin);
-
+        $timezone = SchoolSetting::current()->timezone ?: 'Asia/Jakarta';
         $attendance = Attendance::query()->firstOrFail();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse($attendance->date->format('Y-m-d').' 08:00:00', $timezone));
 
-        $this->put("/attendances/{$attendance->id}", [
-            'status' => 'izin',
-            'check_in' => '',
-            'check_out' => '',
-            'notes' => 'Koreksi demo',
-            'reason' => 'Surat izin resmi menyusul',
-        ])->assertRedirect();
+        try {
+            $this->actingAs($this->admin);
+
+            $this->put("/attendances/{$attendance->id}", [
+                'status' => 'izin',
+                'check_in' => '',
+                'check_out' => '',
+                'notes' => 'Koreksi demo',
+                'reason' => 'Surat izin resmi menyusul',
+            ])->assertRedirect();
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
 
         $this->assertDatabaseHas('attendances', [
             'id' => $attendance->id,
@@ -910,7 +947,7 @@ class RbacAndReportsTest extends TestCase
         $this->post("/teachers/{$teacher->id}/account", [
             'role' => 'guru',
             'password' => 'secret123',
-            'kiosk_pin' => '5678',
+            'kiosk_pin' => '567890',
         ])->assertRedirect()->assertSessionHas('success');
 
         $account = User::query()->where('teacher_id', $teacher->id)->firstOrFail();
@@ -918,7 +955,7 @@ class RbacAndReportsTest extends TestCase
         $this->assertSame($teacher->name, $account->name);
         $this->assertSame('guru', $account->role);
         $this->assertTrue(Hash::check('secret123', $account->password));
-        $this->assertTrue(Hash::check('5678', (string) $account->kiosk_pin_hash));
+        $this->assertTrue(Hash::check('567890', (string) $account->kiosk_pin_hash));
 
         // Guru yang sama tidak dapat dibuatkan akun kedua.
         $this->post("/teachers/{$teacher->id}/account", [
@@ -948,13 +985,13 @@ class RbacAndReportsTest extends TestCase
             'phone' => '',
             'role' => 'guru',
             'password' => 'rahasia123',
-            'kiosk_pin' => '1234',
+            'kiosk_pin' => '123456',
         ])->assertRedirect()->assertSessionHas('success');
 
         $created = Teacher::query()->where('nip', '199901012026011066')->firstOrFail();
         $createdAccount = User::query()->where('teacher_id', $created->id)->firstOrFail();
         $this->assertSame('199901012026011066', $createdAccount->username);
-        $this->assertTrue(Hash::check('1234', (string) $createdAccount->kiosk_pin_hash));
+        $this->assertTrue(Hash::check('123456', (string) $createdAccount->kiosk_pin_hash));
 
         $this->put("/teachers/{$created->id}", [
             'nip' => '199901012026011067',
@@ -963,7 +1000,7 @@ class RbacAndReportsTest extends TestCase
             'phone' => '',
             'role' => 'wali_kelas',
             'password' => 'rahasia456',
-            'kiosk_pin' => '4321',
+            'kiosk_pin' => '654321',
         ])->assertRedirect()->assertSessionHas('success');
 
         $createdAccount->refresh();
@@ -971,7 +1008,7 @@ class RbacAndReportsTest extends TestCase
         $this->assertSame('Guru Akun Diperbarui', $createdAccount->name);
         $this->assertSame('wali_kelas', $createdAccount->role);
         $this->assertTrue(Hash::check('rahasia456', $createdAccount->password));
-        $this->assertTrue(Hash::check('4321', (string) $createdAccount->kiosk_pin_hash));
+        $this->assertTrue(Hash::check('654321', (string) $createdAccount->kiosk_pin_hash));
 
         // Hapus guru juga menghapus akun tertautnya.
         $this->delete("/teachers/{$created->id}")->assertRedirect()->assertSessionHas('success');
@@ -1246,5 +1283,353 @@ class RbacAndReportsTest extends TestCase
 
         $teacher = Teacher::query()->where('nip', '199901012026011077')->firstOrFail();
         $this->assertSame(['Waka Kesiswaan', 'Guru Piket'], $teacher->additional_tasks);
+    }
+
+    public function test_daily_report_locks_actions_after_checkout_time_and_on_previous_days(): void
+    {
+        $this->actingAs($this->admin);
+        $timezone = SchoolSetting::current()->timezone ?: 'Asia/Jakarta';
+
+        try {
+            // Rabu 2026-08-12 pukul 10:00 (sebelum jam pulang guru 13:30 & siswa 14:00)
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-12 10:00:00', $timezone));
+
+            $this->get('/reports/daily?target=teacher&date=2026-08-12')
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->component('ReportsPage')
+                    ->where('actionsLocked', false)
+                );
+
+            $this->get('/reports/daily?target=student&date=2026-08-12')
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->component('ReportsPage')
+                    ->where('actionsLocked', false)
+                );
+
+            // Hari sebelumnya tetap terkunci meski masih pagi
+            $this->get('/reports/daily?target=teacher&date=2026-08-11')
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('actionsLocked', true)
+                );
+
+            $this->get('/reports/daily?target=student&date=2026-08-11')
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('actionsLocked', true)
+                );
+
+            // Pukul 13:45 (sudah masuk jam pulang siswa 13:30, belum jam pulang guru 14:00)
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-12 13:45:00', $timezone));
+
+            $this->get('/reports/daily?target=student&date=2026-08-12')
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('actionsLocked', true)
+                );
+
+            $this->get('/reports/daily?target=teacher&date=2026-08-12')
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('actionsLocked', false)
+                );
+
+            // Pukul 14:00 (sudah masuk jam pulang guru 14:00)
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-12 14:00:00', $timezone));
+
+            $this->get('/reports/daily?target=teacher&date=2026-08-12')
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('actionsLocked', true)
+                );
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
+    public function test_piket_location_geofencing_blocks_out_of_range_and_allows_in_range(): void
+    {
+        $timezone = SchoolSetting::current()->timezone ?: 'Asia/Jakarta';
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-12 07:10:00', $timezone));
+
+        try {
+            // Super Admin mencoba mengaktifkan lokasi tanpa koordinat -> gagal validasi
+            $this->actingAs($this->admin)
+                ->put('/settings/school', [
+                    'section' => 'location',
+                    'piket_location_enabled' => true,
+                    'location_latitude' => '',
+                    'location_longitude' => '',
+                    'location_radius_meters' => 150,
+                ])
+                ->assertSessionHasErrors('location_latitude');
+
+            // Super Admin mengatur titik koordinat madrasah dan mengaktifkan wajib lokasi Petugas Piket
+            $this->actingAs($this->admin)
+                ->put('/settings/school', [
+                    'section' => 'location',
+                    'piket_location_enabled' => true,
+                    'location_latitude' => -8.6500000,
+                    'location_longitude' => 116.5300000,
+                    'location_radius_meters' => 150,
+                ])
+                ->assertRedirect();
+
+            $setting = SchoolSetting::current()->fresh();
+            $this->assertTrue((bool) $setting?->piket_location_enabled);
+            $this->assertSame(150, (int) $setting?->location_radius_meters);
+
+            $student = Student::query()->where('is_active', true)->firstOrFail();
+            $otherStudent = Student::query()->where('is_active', true)->where('id', '!=', $student->id)->firstOrFail();
+            $existingAttendance = Attendance::query()->firstOrFail();
+
+            // 1. Petugas Piket tanpa koordinat GPS ditolak pada Scan QR dan Input Manual
+            $this->actingAs($this->piket)
+                ->postJson('/api/attendance/scan', [
+                    'qr_token' => $student->qr_token,
+                ])
+                ->assertStatus(422)
+                ->assertJsonPath('code', 'LOCATION_REQUIRED');
+
+            $this->actingAs($this->piket)
+                ->post('/attendances/manual', [
+                    'date' => '2026-08-12',
+                    'attendable_type' => 'student',
+                    'attendable_id' => $otherStudent->id,
+                    'status' => 'sakit',
+                    'notes' => 'Demam',
+                ])
+                ->assertRedirect()
+                ->assertSessionHas('error');
+
+            $this->assertDatabaseMissing('attendances', [
+                'date' => '2026-08-12',
+                'attendable_type' => 'student',
+                'attendable_id' => $otherStudent->id,
+            ]);
+
+            // 2. Petugas Piket di luar radius (~556 meter dari titik madrasah) ditolak pada scan & koreksi
+            $this->actingAs($this->piket)
+                ->postJson('/api/attendance/scan', [
+                    'qr_token' => $student->qr_token,
+                    'latitude' => -8.6550000,
+                    'longitude' => 116.5300000,
+                ])
+                ->assertStatus(422)
+                ->assertJsonPath('code', 'LOCATION_OUT_OF_RANGE');
+
+            $originalNotes = $existingAttendance->notes;
+            $this->actingAs($this->piket)
+                ->patch("/attendances/{$existingAttendance->id}/notes", [
+                    'notes' => 'Coba ubah dari luar madrasah',
+                    'latitude' => -8.6550000,
+                    'longitude' => 116.5300000,
+                ])
+                ->assertRedirect()
+                ->assertSessionHas('error');
+
+            $this->assertSame($originalNotes, $existingAttendance->fresh()?->notes);
+
+            // 3. Petugas Piket di dalam radius (~40 meter dari titik madrasah) diizinkan
+            $this->actingAs($this->piket)
+                ->postJson('/api/attendance/scan', [
+                    'qr_token' => $student->qr_token,
+                    'latitude' => -8.6503000,
+                    'longitude' => 116.5302000,
+                ])
+                ->assertOk()
+                ->assertJsonPath('ok', true);
+
+            $this->actingAs($this->piket)
+                ->post('/attendances/manual', [
+                    'date' => '2026-08-12',
+                    'attendable_type' => 'student',
+                    'attendable_id' => $otherStudent->id,
+                    'status' => 'izin',
+                    'notes' => 'Izin keluarga',
+                    'latitude' => -8.6503000,
+                    'longitude' => 116.5302000,
+                ])
+                ->assertRedirect()
+                ->assertSessionHasNoErrors()
+                ->assertSessionMissing('error');
+
+            $this->assertDatabaseHas('attendances', [
+                'date' => '2026-08-12',
+                'attendable_type' => 'student',
+                'attendable_id' => $otherStudent->id,
+                'status' => 'izin',
+            ]);
+
+            // 4. Super Admin tidak terblokir oleh pembatasan lokasi Petugas Piket
+            $thirdStudent = Student::query()
+                ->where('is_active', true)
+                ->whereNotIn('id', [$student->id, $otherStudent->id])
+                ->firstOrFail();
+
+            $this->actingAs($this->admin)
+                ->postJson('/api/attendance/scan', [
+                    'qr_token' => $thirdStudent->qr_token,
+                ])
+                ->assertOk()
+                ->assertJsonPath('ok', true);
+
+            // 5. Koordinat mentah madrasah tidak dikirim ke props Petugas Piket, hanya ke Admin
+            $this->actingAs($this->piket)
+                ->get('/kiosk')
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('schoolSetting.piketLocationEnabled', true)
+                    ->where('schoolSetting.locationConfigured', true)
+                    ->where('schoolSetting.locationLatitude', null)
+                    ->where('schoolSetting.locationLongitude', null)
+                    ->where('teachers.0.phone', '')
+                    ->where('students.0.parentPhone', '')
+                );
+
+            $this->actingAs($this->admin)
+                ->get('/settings/operational')
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('schoolSetting.locationLatitude', -8.65)
+                    ->where('schoolSetting.locationLongitude', 116.53)
+                );
+
+            // 6. Endpoint verifikasi lokasi server bekerja tanpa membocorkan koordinat madrasah
+            $this->actingAs($this->piket)
+                ->postJson('/api/location/verify', [
+                    'latitude' => -8.6503000,
+                    'longitude' => 116.5302000,
+                ])
+                ->assertOk()
+                ->assertJsonPath('ok', true)
+                ->assertJsonPath('status', 'ready')
+                ->assertJsonMissing(['latitude' => -8.65]);
+
+            $this->actingAs($this->piket)
+                ->postJson('/api/location/verify', [
+                    'latitude' => -8.6550000,
+                    'longitude' => 116.5300000,
+                ])
+                ->assertOk()
+                ->assertJsonPath('ok', false)
+                ->assertJsonPath('status', 'out_of_range');
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
+    public function test_server_enforces_action_window_lock_and_spreadsheet_sanitization(): void
+    {
+        $timezone = SchoolSetting::current()->timezone ?: 'Asia/Jakarta';
+        $student = Student::query()->where('is_active', true)->firstOrFail();
+
+        // Uji sanitasi formula spreadsheet (CWE-1236)
+        $this->assertSame("'=CMD|' /C calc'!A0", ReportFormatter::sanitizeSpreadsheetCell("=CMD|' /C calc'!A0"));
+        $this->assertSame("'+1+1", ReportFormatter::sanitizeSpreadsheetCell('+1+1'));
+        $this->assertSame("'-2+3", ReportFormatter::sanitizeSpreadsheetCell('-2+3'));
+        $this->assertSame("'@SUM(1,2)", ReportFormatter::sanitizeSpreadsheetCell('@SUM(1,2)'));
+        $this->assertSame('-', ReportFormatter::sanitizeSpreadsheetCell('-'));
+        $this->assertSame('Sakit demam', ReportFormatter::sanitizeSpreadsheetCell('Sakit demam'));
+
+        try {
+            // Hari Rabu 2026-08-12 pukul 14:00 (setelah jam mulai pulang siswa 13:30)
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-12 14:00:00', $timezone));
+
+            // Petugas Piket ditolak untuk tanggal hari sebelumnya, tanggal mendatang, dan setelah jam pulang
+            $this->actingAs($this->piket)
+                ->post('/attendances/manual', [
+                    'date' => '2026-08-11',
+                    'attendable_type' => 'student',
+                    'attendable_id' => $student->id,
+                    'status' => 'sakit',
+                    'notes' => 'Coba input hari lalu',
+                ])
+                ->assertForbidden();
+
+            $this->actingAs($this->piket)
+                ->post('/attendances/manual', [
+                    'date' => '2026-08-13',
+                    'attendable_type' => 'student',
+                    'attendable_id' => $student->id,
+                    'status' => 'sakit',
+                    'notes' => 'Coba input besok',
+                ])
+                ->assertForbidden();
+
+            $this->actingAs($this->piket)
+                ->post('/attendances/manual', [
+                    'date' => '2026-08-12',
+                    'attendable_type' => 'student',
+                    'attendable_id' => $student->id,
+                    'status' => 'sakit',
+                    'notes' => 'Coba input setelah jam pulang',
+                ])
+                ->assertForbidden();
+
+            // Super Admin juga ikut dikunci pada hari sebelumnya, tanggal mendatang, dan setelah jam mulai pulang
+            $existing = Attendance::query()->firstOrFail();
+            $this->actingAs($this->admin)
+                ->post('/attendances/manual', [
+                    'date' => '2026-08-11',
+                    'attendable_type' => 'student',
+                    'attendable_id' => $student->id,
+                    'status' => 'sakit',
+                    'notes' => 'Coba admin input hari lalu',
+                ])
+                ->assertForbidden();
+
+            $this->actingAs($this->admin)
+                ->post('/attendances/manual', [
+                    'date' => '2026-08-12',
+                    'attendable_type' => 'student',
+                    'attendable_id' => $student->id,
+                    'status' => 'sakit',
+                    'notes' => 'Coba admin input setelah jam pulang',
+                ])
+                ->assertForbidden();
+
+            // Uji koreksi Super Admin pada catatan hari sebelumnya juga ditolak (403)
+            $existingDate = CarbonImmutable::parse($existing->date->format('Y-m-d'), $timezone);
+            CarbonImmutable::setTestNow($existingDate->addDay()->setTime(8, 0));
+
+            $this->actingAs($this->admin)
+                ->put("/attendances/{$existing->id}", [
+                    'status' => 'hadir',
+                    'check_in' => '07:05',
+                    'check_out' => '13:45',
+                    'notes' => 'Koreksi hari lalu',
+                    'reason' => 'Coba koreksi setelah terkunci',
+                ])
+                ->assertForbidden();
+
+            // Saat masih dalam jam aktif pada tanggal catatan, Super Admin dapat mengoreksi dan format jam divalidasi ketat
+            CarbonImmutable::setTestNow($existingDate->setTime(8, 0));
+
+            $this->actingAs($this->admin)
+                ->put("/attendances/{$existing->id}", [
+                    'status' => 'hadir',
+                    'check_in' => 'invalid',
+                    'check_out' => '',
+                    'notes' => '',
+                    'reason' => 'Uji format jam',
+                ])
+                ->assertSessionHasErrors('check_in');
+
+            $this->actingAs($this->admin)
+                ->put("/attendances/{$existing->id}", [
+                    'status' => 'hadir',
+                    'check_in' => '07:05',
+                    'check_out' => '13:45',
+                    'notes' => 'Koreksi admin',
+                    'reason' => 'Koreksi pada jam aktif',
+                ])
+                ->assertRedirect()
+                ->assertSessionHas('success');
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
     }
 }

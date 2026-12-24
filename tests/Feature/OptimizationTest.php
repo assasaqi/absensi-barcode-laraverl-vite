@@ -3,11 +3,16 @@
 namespace Tests\Feature;
 
 use App\Models\AcademicYear;
+use App\Models\Attendance;
 use App\Models\SchoolSetting;
+use App\Models\Student;
+use App\Models\Teacher;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -27,8 +32,8 @@ class OptimizationTest extends TestCase
         $setting = SchoolSetting::current();
         $this->assertSame($setting->name, SchoolSetting::current()->name);
 
-        $setting->update(['name' => 'Nama Sekolah Hasil Optimasi']);
-        $this->assertSame('Nama Sekolah Hasil Optimasi', SchoolSetting::current()->name);
+        $setting->update(['name' => 'Nama Madrasah Hasil Optimasi']);
+        $this->assertSame('Nama Madrasah Hasil Optimasi', SchoolSetting::current()->name);
 
         $currentYear = AcademicYear::current();
         $this->assertNotNull($currentYear);
@@ -95,8 +100,77 @@ class OptimizationTest extends TestCase
         $etag = $first->headers->get('ETag');
         $this->assertNotEmpty($etag);
 
+        DB::flushQueryLog();
+        DB::enableQueryLog();
         $second = $this->withHeader('If-None-Match', (string) $etag)
             ->getJson('/api/attendance/today');
         $second->assertStatus(304);
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertSame(
+            0,
+            collect($queries)->filter(fn ($q) => str_contains(strtolower($q['query']), 'attendances'))->count(),
+            '304 Not Modified must not query attendances table'
+        );
+
+        // Saat presensi baru disimpan untuk hari ini, ETag harus langsung berubah
+        $setting = SchoolSetting::current();
+        $today = CarbonImmutable::now($setting->timezone ?: 'Asia/Jakarta')->toDateString();
+        $student = Student::query()->where('is_active', true)->firstOrFail();
+        Attendance::query()->updateOrCreate(
+            [
+                'date' => $today,
+                'attendable_type' => 'student',
+                'attendable_id' => $student->id,
+            ],
+            [
+                'status' => 'hadir',
+                'check_in' => '07:00:00',
+            ]
+        );
+
+        $third = $this->withHeader('If-None-Match', (string) $etag)
+            ->getJson('/api/attendance/today');
+        $third->assertOk();
+        $this->assertNotSame($etag, $third->headers->get('ETag'));
+    }
+
+    public function test_master_data_settings_and_dashboard_avoid_overfetching(): void
+    {
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $this->actingAs($admin);
+
+        $this->get('/teachers')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('students', [])
+                ->where('classes', [])
+                ->where('academicYears', [])
+            );
+
+        $this->get('/students')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('teachers', [])
+                ->where('academicYears', [])
+            );
+
+        $this->get('/settings/school')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('academicYears', [])
+                ->where('rules', [])
+                ->where('holidays', [])
+                ->where('users', [])
+            );
+
+        $this->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('totalTeachers', Teacher::query()->where('is_active', true)->count())
+                ->where('totalStudents', Student::query()->where('is_active', true)->count())
+                ->missing('rules')
+            );
     }
 }

@@ -46,16 +46,20 @@ class AttendanceSerializer
     }
 
     /** @return array<string, mixed> */
-    public static function teacher(Teacher $teacher, bool $includeQrToken = true, bool $includeAccount = false): array
-    {
+    public static function teacher(
+        Teacher $teacher,
+        bool $includeQrToken = true,
+        bool $includeAccount = false,
+        bool $includeContact = true,
+    ): array {
         $data = [
             'id' => (int) $teacher->id,
             'nip' => $teacher->nip ?? '',
-            'nuptk' => $teacher->nuptk ?? '',
+            'nuptk' => $includeContact ? ($teacher->nuptk ?? '') : '',
             'name' => $teacher->name,
             'position' => $teacher->positionLabel(),
             'additionalTasks' => $teacher->additionalTaskLabels(),
-            'phone' => $teacher->phone ?? '',
+            'phone' => $includeContact ? ($teacher->phone ?? '') : '',
             'qrToken' => $includeQrToken ? $teacher->qr_token : '',
             'isActive' => (bool) $teacher->is_active,
         ];
@@ -75,16 +79,19 @@ class AttendanceSerializer
     }
 
     /** @return array<string, mixed> */
-    public static function student(Student $student, bool $includeQrToken = true): array
-    {
+    public static function student(
+        Student $student,
+        bool $includeQrToken = true,
+        bool $includeContact = true,
+    ): array {
         return [
             'id' => (int) $student->id,
             'nisn' => $student->nisn ?? '',
-            'nis' => $student->nis ?? '',
+            'nis' => $includeContact ? ($student->nis ?? '') : '',
             'name' => $student->name,
             'gender' => $student->gender,
             'classId' => (int) $student->class_id,
-            'parentPhone' => $student->parent_phone ?? '',
+            'parentPhone' => $includeContact ? ($student->parent_phone ?? '') : '',
             'qrToken' => $includeQrToken ? $student->qr_token : '',
             'isActive' => (bool) $student->is_active,
         ];

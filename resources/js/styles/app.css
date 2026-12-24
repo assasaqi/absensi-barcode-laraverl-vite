@@ -11,10 +11,13 @@
   body {
     margin: 0;
     padding: 0;
+    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
     font-family: var(--font-sans);
+    font-size: 0.85rem;
     font-size-adjust: from-font;
     background-color: var(--bg-sidebar);
     color: var(--ink-primary);
@@ -107,15 +110,8 @@
     background: var(--bg-sidebar);
   }
 
-  .app-shell[data-kiosk-locked='true'],
-  .app-shell[data-guest='true'] {
+  .app-shell[data-kiosk-locked='true'] {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .guest-brand {
-    display: inline-flex;
-    align-items: center;
-    text-decoration: none;
   }
 
   .app-sidebar {
@@ -261,7 +257,7 @@
     border: 0;
     background: transparent;
     color: var(--ink-secondary);
-    font-size: 0.875rem;
+    font-size: 0.8rem;
     font-weight: 600;
     text-decoration: none;
     cursor: pointer;
@@ -410,6 +406,12 @@
     align-items: center;
     gap: 0.75rem;
     padding-block-end: 0.75rem;
+  }
+
+  .menu-divider {
+    border: 0;
+    border-block-start: 1px solid var(--border);
+    margin: 0;
   }
 
   .account-popover-avatar {
@@ -755,7 +757,7 @@
 
   .page-title {
     margin: 0;
-    font-size: 0.98rem;
+    font-size: 0.9rem;
     font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1.25;
@@ -779,7 +781,7 @@
     border: 1px solid var(--border);
     background: var(--bg-surface);
     color: var(--brand);
-    font-size: 0.875rem;
+    font-size: 0.8rem;
     font-weight: 600;
     line-height: 1;
     cursor: pointer;
@@ -1620,7 +1622,7 @@
     border: 0;
     background: transparent;
     color: var(--ink-secondary);
-    font-size: 0.875rem;
+    font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
@@ -1691,7 +1693,7 @@
     inline-size: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 0.875rem;
+    font-size: 0.8rem;
   }
 
   .table-wrapper > table thead th {
@@ -1701,7 +1703,7 @@
     background: var(--bg-subtle);
     color: var(--ink-secondary);
     text-align: start;
-    font-size: 0.78rem;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.02em;
     padding: 0.78rem 0.85rem;
@@ -2110,20 +2112,20 @@
   }
 
   .field label {
-    font-size: 0.82rem;
+    font-size: 0.76rem;
     font-weight: 600;
     color: var(--ink-secondary);
   }
 
   .control-input {
     inline-size: 100%;
-    min-block-size: 44px;
-    padding: 0.55rem 0.9rem;
+    min-block-size: 40px;
+    padding: 0.45rem 0.8rem;
     border: 1px solid var(--border);
     border-radius: 10px;
     background-color: var(--bg-surface);
     color: var(--ink-primary);
-    font-size: 0.92rem;
+    font-size: 0.82rem;
     line-height: 1.3;
     transition: border-color 140ms ease, box-shadow 140ms ease;
   }
@@ -2134,7 +2136,7 @@
 
   search .control-input,
   input[type='search'].control-input {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
   }
 
   .control-input[readonly] {
@@ -2497,9 +2499,16 @@
     letter-spacing: 0.03em;
   }
 
-  @media (pointer: coarse) {
-    .control-input {
-      min-block-size: 48px;
+  @media (pointer: coarse), (max-width: 48em) {
+    input:not([type='checkbox']):not([type='radio']),
+    select,
+    textarea,
+    .control-input,
+    search .control-input,
+    input[type='search'].control-input,
+    .login-form .control-input {
+      min-block-size: 44px;
+      font-size: max(1rem, 1em);
     }
   }
 
@@ -2780,7 +2789,7 @@
 
   .audit-log-search .control-input {
     padding-inline-start: 2.35rem;
-    font-size: 0.82rem;
+    font-size: 0.76rem;
   }
 
   .audit-log-action-filter {
@@ -3537,12 +3546,16 @@
   .login-frame {
     min-block-size: 100dvh;
     display: grid;
-    place-items: center;
-    padding: 2rem 1.25rem;
+    grid-template-rows: minmax(0, 1fr) auto minmax(1.5rem, 1fr);
+    justify-items: center;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem 1.25rem;
     background: var(--bg-sidebar);
   }
 
   .login-shell {
+    grid-row: 2;
     inline-size: 100%;
     max-inline-size: 26.5rem;
     display: flex;
@@ -3585,7 +3598,7 @@
 
   .login-hero-title {
     margin: 0;
-    font-size: 1.4rem;
+    font-size: 1.25rem;
     font-weight: 700;
     line-height: 1.25;
     letter-spacing: -0.02em;
@@ -3598,14 +3611,25 @@
   }
 
   .login-form .control-input {
-    min-block-size: 46px;
+    min-block-size: 44px;
+    font-size: 0.88rem;
   }
 
   .login-submit-btn {
     inline-size: 100%;
-    min-block-size: 46px;
+    min-block-size: 44px;
     margin-block-start: 0.35rem;
-    font-size: 0.94rem;
+    font-size: 0.85rem;
+  }
+
+  .login-footer {
+    grid-row: 3;
+    align-self: end;
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--ink-muted);
+    letter-spacing: 0.02em;
   }
 
   /* =========================================================
@@ -5652,6 +5676,48 @@
     font-size: 5.4pt;
     line-height: 1.2;
     overflow-wrap: anywhere;
+  }
+}
+
+/* =========================================================
+   Unsupported Viewport Notice (< 320px)
+   ========================================================= */
+.viewport-unsupported-overlay {
+  display: none;
+}
+
+@media screen and (max-width: 319px) {
+  .app-shell,
+  .login-frame {
+    display: none !important;
+  }
+
+  .viewport-unsupported-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-items: center;
+    padding: 0.85rem;
+    background: var(--bg-sidebar);
+  }
+
+  .viewport-unsupported-icon {
+    inline-size: 4.5rem;
+    block-size: 4.5rem;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--err-bg);
+    color: var(--err-fg);
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+@media print {
+  .viewport-unsupported-overlay {
+    display: none !important;
   }
 }
 

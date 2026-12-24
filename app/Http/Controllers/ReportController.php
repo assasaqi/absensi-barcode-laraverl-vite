@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Attendance;
 use App\Models\AttendanceLog;
+use App\Models\AttendanceRule;
 use App\Models\Holiday;
 use App\Models\SchoolClass;
 use App\Models\SchoolSetting;
@@ -101,8 +102,8 @@ class ReportController extends Controller
                 'classId' => $selectedClassId,
             ],
             'classes' => $classes->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
-            'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false))->values(),
-            'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false))->values(),
+            'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false, includeContact: false))->values(),
+            'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false, includeContact: false))->values(),
             'attendances' => $attendances->map(fn ($a) => AttendanceSerializer::attendanceSummary($a))->values(),
             'holidays' => $holidays->map(fn ($h) => AttendanceSerializer::holiday($h))->values(),
         ]);
@@ -350,6 +351,7 @@ class ReportController extends Controller
         $selectedDateObj = CarbonImmutable::parse($selectedDate, $timezone);
         $target = ! $isWali && $request->query('target') === 'teacher' ? 'teacher' : 'student';
         [$isOffDay, $offDayName] = $this->resolveOffDay($selectedDateObj, $setting);
+        $actionsLocked = AttendanceRule::isActionWindowLocked($selectedDate, $target, $setting, $now);
         $scheduledTeacherIds = $target === 'teacher' && ! $isOffDay
             ? $this->teachingSchedule->scheduledTeacherIds($selectedDateObj)
             : [];
@@ -403,6 +405,7 @@ class ReportController extends Controller
         return Inertia::render('ReportsPage', [
             'activeReportTab' => $effectiveTab,
             'today' => $today,
+            'actionsLocked' => $actionsLocked,
             'filters' => [
                 'date' => $selectedDate,
                 'target' => $target,
@@ -412,8 +415,8 @@ class ReportController extends Controller
             'offDayName' => $offDayName,
             'scheduledTeacherIds' => $scheduledTeacherIds,
             'classes' => $classes->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
-            'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false))->values(),
-            'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false))->values(),
+            'teachers' => $teachers->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false, includeContact: false))->values(),
+            'students' => $students->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: false, includeContact: false))->values(),
             'attendances' => $attendances->map(fn ($a) => AttendanceSerializer::attendanceSummary($a))->values(),
             'logs' => $logs->map(fn ($l) => AttendanceSerializer::log($l))->values(),
         ]);

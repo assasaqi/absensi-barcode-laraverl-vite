@@ -19,7 +19,7 @@ export function PrintReportHeader({ schoolSetting, title, subtitle }: PrintRepor
           />
         )}
         <div>
-          <div className="print-kop-name">{schoolSetting?.name || 'Sekolah'}</div>
+          <div className="print-kop-name">{schoolSetting?.name || 'Madrasah'}</div>
           <div className="print-kop-sub">
             {schoolSetting?.address || (schoolSetting?.npsn ? `NPSN: ${schoolSetting.npsn}` : '')}
             {schoolSetting?.address && schoolSetting?.npsn ? ` · NPSN: ${schoolSetting.npsn}` : ''}

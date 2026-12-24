@@ -51,6 +51,15 @@ class HandleInertiaRequests extends Middleware
                 'timezone' => $setting->timezone,
                 'operationalDays' => array_map('intval', $setting->operational_days ?? [1, 2, 3, 4, 5]),
                 'scanCooldownMinutes' => (int) $setting->scan_cooldown_minutes,
+                'piketLocationEnabled' => (bool) ($setting->piket_location_enabled ?? false),
+                'locationConfigured' => $setting->hasConfiguredLocation(),
+                'locationLatitude' => $user?->role === 'admin' && $setting->location_latitude !== null
+                    ? (float) $setting->location_latitude
+                    : null,
+                'locationLongitude' => $user?->role === 'admin' && $setting->location_longitude !== null
+                    ? (float) $setting->location_longitude
+                    : null,
+                'locationRadiusMeters' => (int) ($setting->location_radius_meters ?: 100),
             ] : null,
             'activeAcademicYear' => $activeYear ? [
                 'id' => $activeYear->id,

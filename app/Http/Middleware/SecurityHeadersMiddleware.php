@@ -27,7 +27,7 @@ class SecurityHeadersMiddleware
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $response->headers->set('Permissions-Policy', 'camera=(self), geolocation=(), microphone=()');
+        $response->headers->set('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=()');
 
         $csp = implode('; ', [
             "default-src 'self'",
@@ -43,6 +43,18 @@ class SecurityHeadersMiddleware
         ]);
 
         $response->headers->set('Content-Security-Policy', $csp);
+
+        if (app()->isProduction() && $request->isSecure()) {
+            $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
+
+        if (
+            $request->user() !== null
+            && ! $response->headers->has('ETag')
+            && ! $response->headers->has('Content-Disposition')
+        ) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
 
         return $response;
     }

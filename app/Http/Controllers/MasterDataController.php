@@ -118,7 +118,7 @@ class MasterDataController extends Controller
             Storage::disk('public')->delete($oldPath);
         }
 
-        return back()->with('success', 'Logo sekolah berhasil diperbarui.');
+        return back()->with('success', 'Logo madrasah berhasil diperbarui.');
     }
 
     public function deleteSchoolLogo(): RedirectResponse
@@ -129,13 +129,13 @@ class MasterDataController extends Controller
         }
         $setting->update(['logo_path' => null]);
 
-        return back()->with('success', 'Logo sekolah telah dihapus.');
+        return back()->with('success', 'Logo madrasah telah dihapus.');
     }
 
     public function updateSchoolSetting(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'section' => ['nullable', Rule::in(['profile', 'operational'])],
+            'section' => ['nullable', Rule::in(['profile', 'operational', 'location'])],
             'name' => ['sometimes', 'required', 'string', 'max:150'],
             'npsn' => ['sometimes', 'nullable', 'string', 'max:30'],
             'address' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -145,9 +145,42 @@ class MasterDataController extends Controller
             'operational_days' => ['sometimes', 'required', 'array', 'min:1'],
             'operational_days.*' => ['integer', 'between:1,7'],
             'scan_cooldown_minutes' => ['sometimes', 'required', 'integer', 'between:1,60'],
+            'piket_location_enabled' => ['sometimes', 'boolean'],
+            'location_latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
+            'location_longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
+            'location_radius_meters' => ['sometimes', 'required', 'integer', 'between:10,5000'],
+        ], [
+            'location_latitude.numeric' => 'Garis lintang (latitude) harus berupa angka yang valid.',
+            'location_latitude.between' => 'Garis lintang harus di antara -90 hingga 90.',
+            'location_longitude.numeric' => 'Garis bujur (longitude) harus berupa angka yang valid.',
+            'location_longitude.between' => 'Garis bujur harus di antara -180 hingga 180.',
+            'location_radius_meters.between' => 'Radius lokasi harus antara 10 sampai 5000 meter.',
         ]);
 
         $setting = SchoolSetting::current();
+
+        $nextLocationEnabled = array_key_exists('piket_location_enabled', $validated)
+            ? (bool) $validated['piket_location_enabled']
+            : (bool) ($setting->piket_location_enabled ?? false);
+
+        $nextLatitude = array_key_exists('location_latitude', $validated)
+            ? ($validated['location_latitude'] !== null && $validated['location_latitude'] !== ''
+                ? round((float) $validated['location_latitude'], 7)
+                : null)
+            : $setting->location_latitude;
+
+        $nextLongitude = array_key_exists('location_longitude', $validated)
+            ? ($validated['location_longitude'] !== null && $validated['location_longitude'] !== ''
+                ? round((float) $validated['location_longitude'], 7)
+                : null)
+            : $setting->location_longitude;
+
+        if ($nextLocationEnabled && ($nextLatitude === null || $nextLongitude === null)) {
+            return back()->withErrors([
+                'location_latitude' => 'Koordinat lintang dan bujur madrasah wajib diisi saat validasi lokasi Petugas Piket diaktifkan.',
+            ])->withInput();
+        }
+
         $setting->update([
             'name' => $validated['name'] ?? $setting->name,
             'npsn' => array_key_exists('npsn', $validated) ? ($validated['npsn'] ?? '') : $setting->npsn,
@@ -161,12 +194,19 @@ class MasterDataController extends Controller
             'scan_cooldown_minutes' => isset($validated['scan_cooldown_minutes'])
                 ? (int) $validated['scan_cooldown_minutes']
                 : $setting->scan_cooldown_minutes,
+            'piket_location_enabled' => $nextLocationEnabled,
+            'location_latitude' => $nextLatitude,
+            'location_longitude' => $nextLongitude,
+            'location_radius_meters' => isset($validated['location_radius_meters'])
+                ? (int) $validated['location_radius_meters']
+                : (int) ($setting->location_radius_meters ?: 100),
         ]);
 
         $message = match ($validated['section'] ?? null) {
-            'profile' => 'Profil sekolah berhasil diperbarui.',
+            'profile' => 'Profil madrasah berhasil diperbarui.',
             'operational' => 'Parameter operasional pemindai QR berhasil diperbarui.',
-            default => 'Pengaturan sekolah berhasil diperbarui.',
+            'location' => 'Pengaturan lokasi presensi Petugas Piket berhasil diperbarui.',
+            default => 'Pengaturan madrasah berhasil diperbarui.',
         };
 
         return back()->with('success', $message);
@@ -178,13 +218,13 @@ class MasterDataController extends Controller
             'name' => ['nullable', 'string', 'max:150'],
             'username' => ['nullable', 'string', 'max:150'],
             'role' => ['required', Rule::in(['admin', 'piket'])],
-            'password' => ['required', 'string', 'min:6', 'max:100'],
-            'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
-        ], [
+            'password' => ['required', 'string', 'min:8', 'max:100'],
+            'kiosk_pin' => ['nullable', 'string', 'min:6', 'max:16'],
+        ], array_merge([
             'username.max' => 'Nama pengguna maksimal 150 karakter.',
             'name.max' => 'Nama lengkap maksimal 150 karakter.',
             'role.in' => 'Akun guru dikelola melalui halaman Data Guru.',
-        ]);
+        ], $this->accountValidationMessages()));
 
         $role = $validated['role'];
         $name = trim((string) ($validated['name'] ?? ''));
@@ -225,13 +265,13 @@ class MasterDataController extends Controller
             'name' => ['nullable', 'string', 'max:150'],
             'username' => ['nullable', 'string', 'max:150'],
             'role' => ['required', Rule::in(['admin', 'piket'])],
-            'password' => ['nullable', 'string', 'min:6', 'max:100'],
-            'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
-        ], [
+            'password' => ['nullable', 'string', 'min:8', 'max:100'],
+            'kiosk_pin' => ['nullable', 'string', 'min:6', 'max:16'],
+        ], array_merge([
             'username.max' => 'Nama pengguna maksimal 150 karakter.',
             'name.max' => 'Nama lengkap maksimal 150 karakter.',
             'role.in' => 'Akun guru dikelola melalui halaman Data Guru.',
-        ]);
+        ], $this->accountValidationMessages()));
 
         $role = $validated['role'];
         $name = trim((string) ($validated['name'] ?? ''));
@@ -382,8 +422,8 @@ class MasterDataController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'is_active' => ['sometimes', 'boolean'],
             'role' => ['required', Rule::in(['guru', 'wali_kelas'])],
-            'password' => ['required', 'string', 'min:6', 'max:100'],
-            'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
+            'password' => ['required', 'string', 'min:8', 'max:100'],
+            'kiosk_pin' => ['nullable', 'string', 'min:6', 'max:16'],
         ], array_merge($this->additionalTaskValidationMessages(), $this->accountValidationMessages()));
 
         $nip = ($validated['nip'] ?? null) ?: null;
@@ -441,8 +481,8 @@ class MasterDataController extends Controller
 
         $validated = $request->validate([
             'role' => ['required', Rule::in(['guru', 'wali_kelas'])],
-            'password' => ['required', 'string', 'min:6', 'max:100'],
-            'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
+            'password' => ['required', 'string', 'min:8', 'max:100'],
+            'kiosk_pin' => ['nullable', 'string', 'min:6', 'max:16'],
         ], $this->accountValidationMessages());
 
         $username = trim((string) ($teacher->nip ?: $teacher->nuptk));
@@ -474,7 +514,7 @@ class MasterDataController extends Controller
     {
         $user = $request->user();
 
-        // Waka Kurikulum hanya boleh mengubah jabatan dan tugas tambahan.
+        // Waka Kurikulum hanya boleh mengubah jabatan dan tugas tambahan (tanpa hak menetapkan/mencabut Waka Kurikulum).
         if ($user && $user->role !== 'admin') {
             $validated = $request->validate([
                 'position' => ['required', 'string', 'max:100'],
@@ -486,6 +526,16 @@ class MasterDataController extends Controller
                 ? (Teacher::stripInactiveSuffix($validated['position']) ?? 'Guru')
                 : $validated['position'];
             $additionalTasks = Teacher::normalizeAdditionalTasks($validated['additional_tasks'] ?? []);
+
+            $wakaKey = mb_strtolower(Teacher::ADDITIONAL_TASK_WAKA_KURIKULUM);
+            $hadWaka = in_array($wakaKey, array_map('mb_strtolower', $teacher->additionalTaskLabels()), true);
+            $willHaveWaka = in_array($wakaKey, array_map('mb_strtolower', $additionalTasks), true);
+
+            if ($hadWaka !== $willHaveWaka) {
+                throw ValidationException::withMessages([
+                    'additional_tasks' => 'Tugas tambahan Waka Kurikulum hanya dapat ditetapkan atau dicabut oleh Super Admin.',
+                ]);
+            }
 
             $teacher->update([
                 'position' => $position,
@@ -505,8 +555,8 @@ class MasterDataController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'is_active' => ['sometimes', 'boolean'],
             'role' => ['nullable', Rule::in(['guru', 'wali_kelas'])],
-            'password' => ['nullable', 'string', 'min:6', 'max:100'],
-            'kiosk_pin' => ['nullable', 'string', 'min:4', 'max:16'],
+            'password' => ['nullable', 'string', 'min:8', 'max:100'],
+            'kiosk_pin' => ['nullable', 'string', 'min:6', 'max:16'],
         ], array_merge($this->additionalTaskValidationMessages(), $this->accountValidationMessages()));
 
         $previousActive = (bool) $teacher->is_active;
@@ -581,9 +631,9 @@ class MasterDataController extends Controller
             'role.required' => 'Peran akun wajib dipilih.',
             'role.in' => 'Peran akun tidak valid.',
             'password.required' => 'Kata sandi wajib diisi.',
-            'password.min' => 'Kata sandi minimal 6 karakter.',
+            'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.max' => 'Kata sandi maksimal 100 karakter.',
-            'kiosk_pin.min' => 'PIN pemindai minimal 4 karakter.',
+            'kiosk_pin.min' => 'PIN pemindai minimal 6 karakter.',
             'kiosk_pin.max' => 'PIN pemindai maksimal 16 karakter.',
         ];
     }
@@ -879,6 +929,9 @@ class MasterDataController extends Controller
         $extension = strtolower($uploaded->getClientOriginalExtension() ?: $uploaded->extension() ?: '');
         $path = $uploaded->getRealPath();
 
+        $maxImportRows = 2000;
+        $rowLimitExceeded = false;
+
         /** @var list<array{row: int, cells: list<mixed>}> $rawRows */
         $rawRows = [];
 
@@ -896,6 +949,10 @@ class MasterDataController extends Controller
                         $rowIndex++;
                         if ($rowIndex === 1) {
                             continue;
+                        }
+                        if (count($rawRows) >= $maxImportRows) {
+                            $rowLimitExceeded = true;
+                            break;
                         }
                         $rawRows[] = ['row' => $rowIndex, 'cells' => $row->toArray()];
                     }
@@ -918,12 +975,20 @@ class MasterDataController extends Controller
                 if ($rowIndex === 1) {
                     continue;
                 }
+                if (count($rawRows) >= $maxImportRows) {
+                    $rowLimitExceeded = true;
+                    break;
+                }
                 if (isset($cells[0])) {
                     $cells[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $cells[0]);
                 }
                 $rawRows[] = ['row' => $rowIndex, 'cells' => $cells];
             }
             fclose($handle);
+        }
+
+        if ($rowLimitExceeded) {
+            return back()->with('error', "Jumlah baris melebihi batas maksimal {$maxImportRows} data per unggahan. Pecah berkas impor menjadi beberapa bagian.");
         }
 
         $imported = 0;
@@ -937,7 +1002,14 @@ class MasterDataController extends Controller
             ->get()
             ->keyBy(fn (SchoolClass $c) => strtolower(trim($c->name)));
 
-        DB::transaction(function () use ($rawRows, $type, $classesByName, &$imported, &$skipped, &$failureReasons): void {
+        $existingNips = $type === 'teachers'
+            ? array_fill_keys(Teacher::query()->whereNotNull('nip')->pluck('nip')->all(), true)
+            : [];
+        $existingNisns = $type === 'students'
+            ? array_fill_keys(Student::query()->whereNotNull('nisn')->pluck('nisn')->all(), true)
+            : [];
+
+        DB::transaction(function () use ($rawRows, $type, $classesByName, &$existingNips, &$existingNisns, &$imported, &$skipped, &$failureReasons): void {
             foreach ($rawRows as $entry) {
                 $rowIndex = $entry['row'];
                 $cells = $entry['cells'];
@@ -954,7 +1026,7 @@ class MasterDataController extends Controller
                 }
 
                 if ($type === 'teachers') {
-                    if ($col0 !== '' && Teacher::query()->where('nip', $col0)->exists()) {
+                    if ($col0 !== '' && isset($existingNips[$col0])) {
                         $skipped++;
                         $failureReasons[] = "Baris {$rowIndex}: PegID {$col0} sudah terdaftar";
                         continue;
@@ -969,6 +1041,9 @@ class MasterDataController extends Controller
                         'phone' => trim((string) ($cells[3] ?? '')) ?: null,
                         'is_active' => true,
                     ]);
+                    if ($col0 !== '') {
+                        $existingNips[$col0] = true;
+                    }
                     $imported++;
                 } else {
                     $genderRaw = strtoupper(trim((string) ($cells[2] ?? '')));
@@ -987,7 +1062,7 @@ class MasterDataController extends Controller
                         continue;
                     }
 
-                    if ($col0 !== '' && Student::query()->where('nisn', $col0)->exists()) {
+                    if ($col0 !== '' && isset($existingNisns[$col0])) {
                         $skipped++;
                         $failureReasons[] = "Baris {$rowIndex} ({$col1}): NISN {$col0} sudah terdaftar";
                         continue;
@@ -1001,6 +1076,9 @@ class MasterDataController extends Controller
                         'parent_phone' => trim((string) ($cells[4] ?? '')) ?: null,
                         'is_active' => true,
                     ]);
+                    if ($col0 !== '') {
+                        $existingNisns[$col0] = true;
+                    }
                     $imported++;
                 }
             }
@@ -1042,7 +1120,7 @@ class MasterDataController extends Controller
         $qrOptions = new QROptions([
             'outputInterface' => QRGdImagePNG::class,
             'eccLevel' => EccLevel::M,
-            'scale' => 8,
+            'scale' => 5,
             'outputBase64' => true,
         ]);
         $qrGenerator = new QRCode($qrOptions);
@@ -1198,23 +1276,84 @@ class MasterDataController extends Controller
             ]);
         }
 
+        // Muat hanya dataset yang dibutuhkan tab aktif untuk memangkas query & ukuran payload JSON.
+        $academicYears = $tab === 'classes'
+            ? AcademicYear::query()->orderByDesc('is_active')->orderByDesc('id')->get()->map(fn ($y) => AttendanceSerializer::academicYear($y))->values()
+            : [];
+
+        $classes = in_array($tab, ['students', 'classes', 'cards'], true)
+            ? SchoolClass::query()->orderBy('level')->orderBy('name')->get()->map(fn ($c) => AttendanceSerializer::classroom($c))->values()
+            : [];
+
+        $teachers = match ($tab) {
+            'teachers' => Teacher::query()
+                ->with('user')
+                ->orderByDesc('is_active')
+                ->orderBy('name')
+                ->get()
+                ->map(fn ($t) => AttendanceSerializer::teacher($t, includeAccount: true))
+                ->values(),
+            'classes' => Teacher::query()
+                ->select(['id', 'name', 'position', 'is_active'])
+                ->orderByDesc('is_active')
+                ->orderBy('name')
+                ->get()
+                ->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: false, includeContact: false))
+                ->values(),
+            'cards' => Teacher::query()
+                ->select(['id', 'nip', 'name', 'position', 'qr_token', 'is_active'])
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get()
+                ->map(fn ($t) => AttendanceSerializer::teacher($t, includeQrToken: true, includeContact: false))
+                ->values(),
+            default => [],
+        };
+
+        $students = match ($tab) {
+            'students' => Student::query()
+                ->orderByDesc('is_active')
+                ->orderBy('name')
+                ->get()
+                ->map(fn ($s) => AttendanceSerializer::student($s))
+                ->values(),
+            'cards' => Student::query()
+                ->select(['id', 'nisn', 'name', 'gender', 'class_id', 'qr_token', 'is_active'])
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get()
+                ->map(fn ($s) => AttendanceSerializer::student($s, includeQrToken: true, includeContact: false))
+                ->values(),
+            default => [],
+        };
+
         return Inertia::render('MasterDataPage', [
             'initialTab' => $tab,
-            'academicYears' => AcademicYear::query()->orderByDesc('is_active')->orderByDesc('id')->get()->map(fn ($y) => AttendanceSerializer::academicYear($y))->values(),
-            'classes' => SchoolClass::query()->orderBy('level')->orderBy('name')->get()->map(fn ($c) => AttendanceSerializer::classroom($c))->values(),
-            'teachers' => Teacher::query()->with('user')->orderByDesc('is_active')->orderBy('name')->get()->map(fn ($t) => AttendanceSerializer::teacher($t, includeAccount: true))->values(),
-            'students' => Student::query()->orderByDesc('is_active')->orderBy('name')->get()->map(fn ($s) => AttendanceSerializer::student($s))->values(),
+            'academicYears' => $academicYears,
+            'classes' => $classes,
+            'teachers' => $teachers,
+            'students' => $students,
         ]);
     }
 
     private function renderSettings(string $tab): Response
     {
+        $normalizedTab = in_array($tab, ['academic-years', 'rules'], true) ? 'operational' : $tab;
+
         return Inertia::render('SettingsPage', [
             'initialTab' => $tab,
-            'academicYears' => AcademicYear::query()->orderByDesc('is_active')->orderByDesc('id')->get()->map(fn ($y) => AttendanceSerializer::academicYear($y))->values(),
-            'rules' => AttendanceRule::query()->orderBy('target_type')->orderBy('day_of_week')->get()->map(fn ($r) => AttendanceSerializer::rule($r))->values(),
-            'holidays' => Holiday::query()->orderBy('date')->get()->map(fn ($h) => AttendanceSerializer::holiday($h))->values(),
-            'users' => User::query()->whereIn('role', ['admin', 'piket'])->orderBy('role')->orderBy('name')->get()->map(fn ($u) => AttendanceSerializer::user($u))->values(),
+            'academicYears' => $normalizedTab === 'operational'
+                ? AcademicYear::query()->orderByDesc('is_active')->orderByDesc('id')->get()->map(fn ($y) => AttendanceSerializer::academicYear($y))->values()
+                : [],
+            'rules' => $normalizedTab === 'operational'
+                ? AttendanceRule::query()->orderBy('target_type')->orderBy('day_of_week')->get()->map(fn ($r) => AttendanceSerializer::rule($r))->values()
+                : [],
+            'holidays' => $normalizedTab === 'holidays'
+                ? Holiday::query()->orderBy('date')->get()->map(fn ($h) => AttendanceSerializer::holiday($h))->values()
+                : [],
+            'users' => $normalizedTab === 'users'
+                ? User::query()->whereIn('role', ['admin', 'piket'])->orderBy('role')->orderBy('name')->get()->map(fn ($u) => AttendanceSerializer::user($u))->values()
+                : [],
         ]);
     }
 }
