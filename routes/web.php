@@ -25,7 +25,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])
-        ->middleware('role:admin,piket,wali_kelas,kepala_madrasah')
+        ->middleware('role:admin,piket,wali_kelas')
         ->name('dashboard');
 
     // Teacher personal portal (Guru only — strictly scoped to own teacher_id)
@@ -36,7 +36,7 @@ Route::middleware('auth')->group(function (): void {
     });
 
     Route::get('/api/attendance/today', [KioskController::class, 'today'])
-        ->middleware('role:admin,piket,wali_kelas,kepala_madrasah')
+        ->middleware('role:admin,piket,wali_kelas')
         ->name('api.attendance.today');
 
     // Kiosk & real-time QR scan endpoint (Admin & Piket)
@@ -80,7 +80,7 @@ Route::middleware('auth')->group(function (): void {
     });
 
     // Monthly recap is not available for Petugas Piket.
-    Route::middleware('role:admin,wali_kelas,kepala_madrasah')->group(function (): void {
+    Route::middleware('role:admin,wali_kelas')->group(function (): void {
         Route::get('/reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
         Route::get('/reports/monthly/export', [ReportController::class, 'exportMonthly'])->name('reports.monthly.export');
     });
@@ -95,12 +95,9 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/cards/export-pdf', [MasterDataController::class, 'exportCardsPdf'])->name('cards.export-pdf');
     });
 
-    // Data Guru (Admin penuh; Waka Kurikulum edit terbatas; Kepala Madrasah hanya melihat)
-    Route::middleware('role:admin,waka_kurikulum,kepala_madrasah')->group(function (): void {
-        Route::get('/teachers', [MasterDataController::class, 'teachers'])->name('teachers.index');
-    });
-
+    // Data Guru (Admin penuh; Waka Kurikulum hanya kelola Jabatan & Tugas Tambahan)
     Route::middleware('role:admin,waka_kurikulum')->group(function (): void {
+        Route::get('/teachers', [MasterDataController::class, 'teachers'])->name('teachers.index');
         Route::put('/teachers/{teacher}', [MasterDataController::class, 'updateTeacher'])->name('teachers.update');
     });
 

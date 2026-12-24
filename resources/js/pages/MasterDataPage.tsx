@@ -112,12 +112,11 @@ export default function MasterDataPage() {
   const isWali = auth.user?.role === 'wali_kelas';
   const isAdmin = auth.user?.role === 'admin';
   const isWaka = Boolean(auth.user?.isWakaKurikulum) && !isAdmin;
-  const isKepalaMadrasah = auth.user?.role === 'kepala_madrasah';
   const canManageTeachers = isAdmin;
   const canEditTeachers = isAdmin || isWaka;
 
   const [tab, setTab] = useState<MasterTab>(
-    initialTab || (isWali ? 'cards' : isWaka || isKepalaMadrasah ? 'teachers' : 'students'),
+    initialTab || (isWali ? 'cards' : isWaka ? 'teachers' : 'students'),
   );
   const [search, setSearch] = useState('');
   const [studentClassFilter, setStudentClassFilter] = useState<string>('all');
@@ -130,10 +129,10 @@ export default function MasterDataPage() {
   const [printQrCodes, setPrintQrCodes] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    setTab(initialTab || (isWali ? 'cards' : isWaka || isKepalaMadrasah ? 'teachers' : 'students'));
+    setTab(initialTab || (isWali ? 'cards' : isWaka ? 'teachers' : 'students'));
     setSearch('');
     setPageIndex(1);
-  }, [initialTab, isWali, isWaka, isKepalaMadrasah]);
+  }, [initialTab, isWali, isWaka]);
 
   useEffect(() => {
     setPageIndex(1);

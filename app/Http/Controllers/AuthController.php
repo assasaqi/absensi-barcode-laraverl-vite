@@ -18,6 +18,7 @@ class AuthController extends Controller
     {
         return match ($role) {
             'guru' => '/guru',
+            'kepala_madrasah' => '/reports/daily',
             default => '/dashboard',
         };
     }

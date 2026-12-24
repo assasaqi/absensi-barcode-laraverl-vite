@@ -25,32 +25,25 @@ class KepalaMadrasahAccessTest extends TestCase
         $this->admin = User::query()->where('role', 'admin')->firstOrFail();
     }
 
-    public function test_kepala_madrasah_login_redirects_to_dashboard(): void
+    public function test_kepala_madrasah_login_redirects_to_daily_report(): void
     {
         $this->post('/login', [
             'username' => '196805121995121001',
             'password' => 'demo1234',
-        ])->assertRedirect('/dashboard');
+        ])->assertRedirect('/reports/daily');
 
         $this->assertAuthenticatedAs($this->kepala);
     }
 
-    public function test_kepala_madrasah_can_access_read_only_monitoring_pages_and_exports(): void
+    public function test_kepala_madrasah_can_access_only_allowed_read_only_pages_and_exports(): void
     {
         $this->actingAs($this->kepala);
-
-        $this->get('/dashboard')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('DashboardPage')
-                ->where('auth.user.role', 'kepala_madrasah'));
-
-        $this->getJson('/api/attendance/today')->assertOk();
 
         $this->get('/reports/daily?target=teacher')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('ReportsPage')
+                ->where('auth.user.role', 'kepala_madrasah')
                 ->where('activeReportTab', 'daily'));
 
         $this->get('/reports/daily?target=student')
@@ -61,34 +54,12 @@ class KepalaMadrasahAccessTest extends TestCase
         $dailyPdf->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $dailyPdf->headers->get('Content-Type'));
 
-        $this->get('/reports/monthly?target=teacher')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('MonthlyReportPage'));
-
-        $this->get('/reports/monthly?target=student')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('MonthlyReportPage'));
-
-        $monthlyPdf = $this->get('/reports/monthly/export?target=teacher&format=pdf');
-        $monthlyPdf->assertOk();
-        $this->assertStringContainsString('application/pdf', (string) $monthlyPdf->headers->get('Content-Type'));
-
         $this->get('/reports/logs')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('ReportsPage')
                 ->where('activeReportTab', 'logs')
                 ->has('logs', 2));
-
-        $this->get('/teachers')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('MasterDataPage')
-                ->where('initialTab', 'teachers')
-                ->has('teachers', 5)
-                ->where('teachers.0', fn ($teacher): bool => $teacher instanceof \Illuminate\Support\Collection
-                    ? ! $teacher->has('account')
-                    : (is_array($teacher) && ! array_key_exists('account', $teacher))));
 
         $this->get('/teaching-schedules/recap')
             ->assertOk()
@@ -109,6 +80,12 @@ class KepalaMadrasahAccessTest extends TestCase
         $originalPosition = $teacher->position;
 
         foreach ([
+            '/dashboard',
+            '/api/attendance/today',
+            '/reports/monthly',
+            '/reports/monthly?target=teacher',
+            '/reports/monthly/export?target=teacher&format=pdf',
+            '/teachers',
             '/kiosk',
             '/guru',
             '/students',

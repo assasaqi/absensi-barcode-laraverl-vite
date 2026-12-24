@@ -83,7 +83,7 @@ Pencatatan presensi manual di sekolah rawan keterlambatan rekap, kesalahan input
 - Aturan presensi per tipe (Guru/Siswa) dan per hari.
 - Hari libur nasional/sekolah termasuk rentang tanggal.
 - Riwayat harian Guru dan Siswa, ringkasan status, serta ekspor PDF/XLSX.
-- Rekap bulanan Admin/Wali Kelas/Kepala Madrasah dan ekspor PDF/XLSX.
+- Rekap bulanan Admin/Wali Kelas dan ekspor PDF/XLSX.
 - Audit log perubahan presensi.
 - Data Guru, Siswa, Kelas, dan impor Excel/CSV.
 - Kartu QR (tampilan, ekspor PDF, unduh JPG).
@@ -118,7 +118,7 @@ Pencatatan presensi manual di sekolah rawan keterlambatan rekap, kesalahan input
 | **Wali Kelas** | Guru yang bertanggung jawab atas satu kelas perwalian | Memantau presensi siswa kelasnya, input Sakit/Izin siswa perwalian, rekap bulanan kelas |
 | **Guru** | Pengguna dengan akun guru | Melihat presensi pribadi, jadwal mengajar pribadi, dan mengekspor riwayat pribadi |
 | **Waka Kurikulum** | Guru dengan tugas tambahan `Waka Kurikulum` | Mengelola Jadwal Mengajar dan Jadwal Piket, melihat Data Guru dengan edit terbatas |
-| **Kepala Madrasah** | Pimpinan madrasah yang memantau presensi dan kehadiran | Memantau dashboard, riwayat guru/siswa, rekap bulanan, audit log, data guru, serta jadwal secara read-only tanpa mengubah data |
+| **Kepala Madrasah** | Pimpinan madrasah yang memantau presensi dan kehadiran | Memantau riwayat guru/siswa, audit log, rekap jadwal mengajar, serta jadwal piket secara read-only tanpa mengubah data |
 
 ---
 
@@ -126,18 +126,18 @@ Pencatatan presensi manual di sekolah rawan keterlambatan rekap, kesalahan input
 
 | Modul / Aksi | Admin | Piket | Kepala Madrasah | Wali Kelas | Guru | Waka Kurikulum |
 |---|---|---|---|---|---|---|
-| Dashboard | Ya | Ya | Ya | Ya | Tidak | Tidak |
+| Dashboard | Ya | Ya | Tidak | Ya | Tidak | Tidak |
 | Kiosk QR & Scan | Ya | Ya | Tidak | Tidak | Tidak | Tidak |
-| API Presensi Hari Ini | Ya | Ya | Ya | Ya (terbatas) | Tidak | Tidak |
+| API Presensi Hari Ini | Ya | Ya | Tidak | Ya (terbatas) | Tidak | Tidak |
 | Riwayat Guru | Ya | Ya | Ya | Tidak | Tidak | Tidak |
 | Riwayat Siswa | Ya | Ya | Ya | Ya (kelas perwalian) | Tidak | Tidak |
 | Input Kehadiran Manual | Ya | Ya | Tidak | Ya (Sakit/Izin siswa perwalian) | Tidak | Tidak |
 | Edit Kehadiran (status/jam/catatan) | Ya | Ya | Tidak | Tidak | Tidak | Tidak |
 | Edit Catatan Saja | Ya | Ya | Tidak | Tidak | Tidak | Tidak |
 | Generate Alpa Otomatis | Ya | Tidak | Tidak | Tidak | Tidak | Tidak |
-| Rekap Bulanan | Ya | Tidak | Ya | Ya (kelas perwalian) | Tidak | Tidak |
+| Rekap Bulanan | Ya | Tidak | Tidak | Ya (kelas perwalian) | Tidak | Tidak |
 | Audit Log | Ya | Tidak | Ya | Tidak | Tidak | Tidak |
-| Data Guru | Ya (penuh) | Tidak | Ya (lihat saja) | Tidak | Tidak | Ya (edit terbatas) |
+| Data Guru | Ya (penuh) | Tidak | Tidak | Tidak | Tidak | Ya (edit terbatas) |
 | Data Siswa & Kelas | Ya | Tidak | Tidak | Tidak | Tidak | Tidak |
 | Kartu QR | Ya | Tidak | Tidak | Ya (halaman & PDF siswa perwalian) | Tidak | Tidak |
 | Jadwal Mengajar (kelola) | Ya | Tidak | Tidak | Tidak | Tidak | Ya |
@@ -157,7 +157,7 @@ Pencatatan presensi manual di sekolah rawan keterlambatan rekap, kesalahan input
 |---|---|---|
 | FR-AUTH-01 | Pengguna dapat login menggunakan username dan password. | Must |
 | FR-AUTH-02 | Pengguna nonaktif tidak dapat mengakses aplikasi. | Must |
-| FR-AUTH-03 | Pengguna diarahkan ke halaman awal sesuai role setelah login: Petugas Piket ke Kiosk, Guru ke Portal Guru, Admin/Wali Kelas/Kepala Madrasah ke Dashboard. | Must |
+| FR-AUTH-03 | Pengguna diarahkan ke halaman awal sesuai role setelah login: Admin/Petugas Piket/Wali Kelas ke Dashboard, Guru ke Portal Guru, dan Kepala Madrasah ke Riwayat Harian. | Must |
 | FR-AUTH-04 | Logout menghapus sesi aktif. | Must |
 | FR-AUTH-05 | Kiosk dilindungi PIN untuk keluar dari mode kiosk jika diaktifkan. | Should |
 | FR-AUTH-06 | Akses route dibatasi berdasarkan role di backend, bukan hanya penyembunyian menu di UI. | Must |
@@ -242,9 +242,9 @@ Pencatatan presensi manual di sekolah rawan keterlambatan rekap, kesalahan input
 
 | ID | Kebutuhan | Prioritas |
 |---|---|---|
-| FR-MON-01 | Admin dan Kepala Madrasah dapat melihat Rekap Bulanan Guru dan Siswa; Wali Kelas hanya siswa kelas perwalian. | Must |
+| FR-MON-01 | Admin dapat melihat Rekap Bulanan Guru dan Siswa; Wali Kelas hanya siswa kelas perwalian. | Must |
 | FR-MON-02 | Rekap berbentuk matriks tanggal 1–akhir bulan dengan kode status (Hadir, Terlambat, Sakit, Izin, Dinas, Alpa, Libur). | Must |
-| FR-MON-03 | Admin dan Kepala Madrasah dapat mengekspor Rekap Bulanan Guru dan Siswa ke PDF/XLSX. | Must |
+| FR-MON-03 | Admin dapat mengekspor Rekap Bulanan Guru dan Siswa ke PDF/XLSX. | Must |
 | FR-MON-04 | Ekspor PDF Rekap Bulanan Guru menghasilkan halaman riwayat harian per guru aktif (portrait). | Must |
 | FR-MON-05 | Ekspor PDF Rekap Bulanan Siswa membutuhkan entitas siswa dan menghasilkan matriks landscape. | Must |
 | FR-LOG-01 | Admin dan Kepala Madrasah dapat melihat Audit Log perubahan presensi (maksimal 200 entri terbaru). | Must |
@@ -264,7 +264,7 @@ Pencatatan presensi manual di sekolah rawan keterlambatan rekap, kesalahan input
 | FR-MST-07 | Wali Kelas dapat melihat/mengekspor kartu QR siswa pada kelas perwaliannya. | Must |
 | FR-MST-08 | Waka Kurikulum dapat mengelola Data Guru terbatas pada jabatan dan tugas tambahan. | Must |
 | FR-MST-09 | Tugas tambahan guru disimpan sebagai array JSON dan dapat dipilih melalui dropdown, termasuk `Waka Kurikulum` dan `Guru Piket`. | Must |
-| FR-MST-10 | Kepala Madrasah dapat melihat Data Guru secara read-only tanpa dapat menambah, mengubah, menonaktifkan, atau menghapus data. | Must |
+| FR-MST-10 | Kepala Madrasah tidak dapat mengakses halaman Data Guru, Data Siswa, maupun Data Kelas. | Must |
 
 ### 8.9 Jadwal Mengajar & Jadwal Piket
 
@@ -541,8 +541,8 @@ Pencatatan presensi manual di sekolah rawan keterlambatan rekap, kesalahan input
 - [ ] Ringkasan status menghitung `Libur` dan `Tidak Ada Jadwal` secara terpisah.
 - [ ] Ekspor PDF/XLSX berhasil dan isinya sesuai filter tanggal/target/kelas.
 - [ ] Wali Kelas hanya dapat mengekspor data kelas perwalian.
-- [ ] Rekap bulanan Admin dan Kepala Madrasah menampilkan matriks seluruh tanggal dan kode status yang benar tanpa tombol input/edit.
-- [ ] Kepala Madrasah dapat melihat Riwayat Guru/Siswa, Rekap Bulanan, Audit Log, Data Guru, Rekap Jadwal Mengajar, dan Jadwal Piket (read-only) serta ditolak saat mencoba aksi ubah/kiosk/pengaturan.
+- [ ] Rekap bulanan Admin dan Wali Kelas menampilkan matriks seluruh tanggal dan kode status yang benar tanpa tombol input/edit.
+- [ ] Kepala Madrasah hanya dapat mengakses Riwayat Guru, Riwayat Siswa (beserta ekspor harian), Audit Log, Rekap Jadwal Mengajar, dan Jadwal Piket (read-only), serta ditolak saat mencoba Dashboard, Rekap Bulanan, Data Master, Kiosk, aksi ubah, atau Pengaturan.
 
 ### 14.5 Jadwal
 
@@ -612,7 +612,7 @@ Pencatatan presensi manual di sekolah rawan keterlambatan rekap, kesalahan input
 | **Generate Alpa** | Proses otomatis menandai ketidakhadiran tanpa keterangan sebagai Alpa |
 | **Wali Kelas** | Guru yang mengelola kelas perwalian |
 | **Waka Kurikulum** | Guru dengan tugas tambahan pengelolaan kurikulum/jadwal |
-| **Kepala Madrasah** | Peran pimpinan madrasah dengan akses pemantauan laporan dan data secara read-only |
+| **Kepala Madrasah** | Peran pimpinan madrasah dengan akses pemantauan read-only atas riwayat guru/siswa, audit log, rekap jadwal mengajar, dan jadwal piket |
 | **PegID** | Identitas pegawai guru (ditampilkan dari NIP pada rekap) |
 | **Tidak Ada Jadwal** | Status tampilan guru tanpa jadwal mengajar pada tanggal tertentu |
 | **Libur** | Status tampilan pada hari libur atau hari non-operasional |

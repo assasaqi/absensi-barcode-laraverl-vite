@@ -1236,10 +1236,9 @@ class MasterDataController extends Controller
         $user = $request->user();
         $isWali = $user->role === 'wali_kelas';
         $isWaka = $user->role !== 'admin' && $user->isWakaKurikulum();
-        $isKepalaMadrasah = $user->role === 'kepala_madrasah';
 
-        // Jalur terbatas Waka Kurikulum & Kepala Madrasah (lihat saja) untuk halaman Data Guru.
-        if ($tab === 'teachers' && ($isWaka || $isKepalaMadrasah)) {
+        // Jalur terbatas Waka Kurikulum untuk halaman Data Guru.
+        if ($tab === 'teachers' && $isWaka) {
             return Inertia::render('MasterDataPage', [
                 'initialTab' => 'teachers',
                 'academicYears' => [],

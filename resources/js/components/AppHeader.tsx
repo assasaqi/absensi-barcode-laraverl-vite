@@ -83,7 +83,7 @@ function useNavModel() {
               path !== '/reports/monthly' &&
               target !== 'teacher',
           },
-          ...(isAdmin || isKepalaMadrasah
+          ...(isAdmin
             ? [
                 {
                   id: 'reports-monthly',
@@ -92,6 +92,10 @@ function useNavModel() {
                   icon: <CalendarDots size={18} className="icon-orange" aria-hidden="true" />,
                   isActive: (path: string) => path === '/reports/monthly',
                 },
+              ]
+            : []),
+          ...(isAdmin || isKepalaMadrasah
+            ? [
                 {
                   id: 'reports-logs',
                   href: '/reports/logs',
@@ -173,13 +177,11 @@ function useNavModel() {
         scheduleSubItem,
         picketSubItem,
       ]
-    : isPiket
+    : isPiket || isKepalaMadrasah
       ? [scheduleRecapSubItem, picketSubItem]
-      : isKepalaMadrasah
-        ? [teachersSubItem, scheduleRecapSubItem, picketSubItem]
-        : isWakaKurikulum
-          ? [teachersSubItem, scheduleSubItem, picketSubItem]
-          : [];
+      : isWakaKurikulum
+        ? [teachersSubItem, scheduleSubItem, picketSubItem]
+        : [];
 
   const allNavItems: NavItem[] = [
     {
@@ -188,7 +190,7 @@ function useNavModel() {
       matchPrefix: ['/dashboard'],
       label: 'Dashboard',
       icon: <ChartBar size={18} className="icon-blue" aria-hidden="true" />,
-      visible: currentUser.role !== 'guru',
+      visible: currentUser.role !== 'guru' && !isKepalaMadrasah,
       section: 'Menu Utama',
     },
     {
@@ -221,14 +223,12 @@ function useNavModel() {
     },
     {
       id: 'master',
-      href: isAdmin ? '/students' : isPiket ? '/teaching-schedules/recap' : '/teachers',
+      href: isAdmin ? '/students' : isPiket || isKepalaMadrasah ? '/teaching-schedules/recap' : '/teachers',
       matchPrefix: isAdmin
         ? ['/students', '/teachers', '/classes', '/teaching-schedules', '/picket-schedules']
-        : isPiket
+        : isPiket || isKepalaMadrasah
           ? ['/teaching-schedules/recap', '/picket-schedules']
-          : isKepalaMadrasah
-            ? ['/teachers', '/teaching-schedules/recap', '/picket-schedules']
-            : ['/teachers', '/teaching-schedules', '/picket-schedules'],
+          : ['/teachers', '/teaching-schedules', '/picket-schedules'],
       label: 'Data Master',
       icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,
       visible: isManager || isWakaKurikulum || isKepalaMadrasah,
@@ -376,7 +376,7 @@ export function AppSidebar() {
   return (
     <aside className="app-sidebar no-print" aria-label="Sidebar Navigasi">
       <Link
-        href={currentUser.role === 'guru' ? '/guru' : '/dashboard'}
+        href={currentUser.role === 'guru' ? '/guru' : currentUser.role === 'kepala_madrasah' ? '/reports/daily' : '/dashboard'}
         prefetch
         cacheFor="30s"
         className="sidebar-brand"
@@ -429,8 +429,16 @@ export function AppMobileNav() {
       href: '/dashboard',
       label: 'Dashboard',
       icon: <ChartBar size={22} className="icon-blue" aria-hidden="true" />,
-      visible: currentUser.role !== 'guru',
+      visible: currentUser.role !== 'guru' && currentUser.role !== 'kepala_madrasah',
       isActive: () => currentPath === '/dashboard' || currentPath.startsWith('/dashboard/'),
+    },
+    {
+      id: 'reports-kepala',
+      href: '/reports/daily?target=teacher',
+      label: 'Riwayat',
+      icon: <FileText size={22} className="icon-green" aria-hidden="true" />,
+      visible: currentUser.role === 'kepala_madrasah',
+      isActive: () => currentPath.startsWith('/reports'),
     },
     {
       id: 'guru',
