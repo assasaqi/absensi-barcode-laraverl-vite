@@ -928,7 +928,7 @@ class RbacAndReportsTest extends TestCase
             ->firstOrFail();
         $expectedUsername = trim((string) ($teacher->nip ?: $teacher->nuptk));
 
-        // Tab akun di Pengaturan hanya untuk Admin/Piket; akun guru ditolak.
+        // Tab akun di Pengaturan hanya untuk Admin/Piket/Kepala Madrasah; akun guru ditolak.
         $this->post('/users', [
             'name' => 'Akun Guru Tanpa Link',
             'username' => '50205216100099',
@@ -963,13 +963,13 @@ class RbacAndReportsTest extends TestCase
             'password' => 'secret123',
         ])->assertSessionHasErrors('username');
 
-        // Daftar akun di Pengaturan hanya memuat Admin/Piket.
+        // Daftar akun di Pengaturan hanya memuat Admin/Piket/Kepala Madrasah.
         $this->get('/settings/users')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('SettingsPage')
                 ->where('users', fn ($users): bool => collect($users)->every(
-                    fn ($user): bool => in_array($user['role'], ['admin', 'piket'], true)
+                    fn ($user): bool => in_array($user['role'], ['admin', 'piket', 'kepala_madrasah'], true)
                 ))
             );
 

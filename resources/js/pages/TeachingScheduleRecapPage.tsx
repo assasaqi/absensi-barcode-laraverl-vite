@@ -56,7 +56,7 @@ function buildSearchText(row: RecapRow): string {
 export default function TeachingScheduleRecapPage() {
   const { props } = usePage<TeachingScheduleRecapProps>();
   const { auth, recap, schoolSetting, activeAcademicYear } = props;
-  const isPiket = auth.user?.role === 'piket';
+  const canManageSchedules = auth.user?.role === 'admin' || Boolean(auth.user?.isWakaKurikulum);
   const [search, setSearch] = useState('');
 
   const filteredRecap = useMemo(() => {
@@ -111,7 +111,7 @@ export default function TeachingScheduleRecapPage() {
           <div className="schedule-page-title-row">
             <h1 className="page-title">Rekap Jadwal Mengajar</h1>
           </div>
-          {!isPiket && (
+          {canManageSchedules && (
             <div className="page-actions">
               <Link href="/teaching-schedules" className="btn btn-sm">
                 <ArrowLeft size={16} aria-hidden="true" />

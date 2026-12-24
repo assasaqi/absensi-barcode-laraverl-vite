@@ -65,7 +65,7 @@ const DAY_LABELS: Record<number, string> = {
 export default function PicketSchedulePage() {
   const { props } = usePage<PicketScheduleProps>();
   const { auth, schedules, teachers, kegiatanOptions, schoolSetting, activeAcademicYear } = props;
-  const canManage = auth.user?.role !== 'piket';
+  const canManage = auth.user?.role === 'admin' || Boolean(auth.user?.isWakaKurikulum);
 
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);

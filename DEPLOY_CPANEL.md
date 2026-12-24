@@ -112,7 +112,7 @@ Agar penutupan harian otomatis (pukul 17:00 sesuai zona waktu di **Pengaturan �
 
 - [ ] Buka `https://domain-anda/login` — pastikan ikon gembok HTTPS aktif dan tidak ada error di Console browser.
 - [ ] Masuk dengan akun Super Admin dari `ProductionSeeder`, lalu buka **Pengaturan → Profil Sekolah** untuk melengkapi identitas & mengunggah **Logo Sekolah**.
-- [ ] Buka **Pengaturan → Akun & PIN Kiosk** untuk membuat akun **Petugas Piket** dan **Wali Kelas** serta mengganti password/PIN awal.
+- [ ] Buka **Pengaturan → Akun & PIN Kiosk** untuk membuat akun **Petugas Piket**, **Kepala Madrasah**, dan **Wali Kelas** serta mengganti password/PIN awal.
 - [ ] Buka **Data Master & QR** untuk menambahkan Kelas, Guru, dan Siswa (atau impor via Excel/CSV), lalu uji **Unduh PDF Kartu QR**.
 - [ ] Buka **Kiosk Scanner** menggunakan akun `piket`, aktifkan kamera, dan uji pemindaian QR.
 - [ ] Uji PWA: buka DevTools → **Application** → **Manifest** (nama, ikon 192/512, `display: standalone`) dan **Service Workers** (`/sw.js` berstatus *activated*, scope `/`). Muat ulang halaman, lalu pastikan tombol **Install** muncul di address bar Chrome/Edge. Pastikan `https://domain-anda/site.webmanifest` mengembalikan `Content-Type: application/manifest+json` dan `https://domain-anda/sw.js` mengembalikan `Cache-Control: no-cache`.

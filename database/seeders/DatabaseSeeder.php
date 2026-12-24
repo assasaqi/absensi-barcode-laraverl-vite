@@ -110,6 +110,16 @@ class DatabaseSeeder extends Seeder
             'is_active' => true,
         ]);
 
+        User::create([
+            'name' => 'Drs. H. Ahmad Fauzi, M.Pd.',
+            'username' => '196805121995121001',
+            'password' => Hash::make('demo1234'),
+            'role' => 'kepala_madrasah',
+            'teacher_id' => null,
+            'kiosk_pin_hash' => null,
+            'is_active' => true,
+        ]);
+
         $waliKelas = User::create([
             'name' => 'Siti Aminah, S.Pd.',
             'username' => '198403152010012014',

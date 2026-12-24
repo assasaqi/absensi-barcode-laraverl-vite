@@ -25,7 +25,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])
-        ->middleware('role:admin,piket,wali_kelas')
+        ->middleware('role:admin,piket,wali_kelas,kepala_madrasah')
         ->name('dashboard');
 
     // Teacher personal portal (Guru only — strictly scoped to own teacher_id)
@@ -36,7 +36,7 @@ Route::middleware('auth')->group(function (): void {
     });
 
     Route::get('/api/attendance/today', [KioskController::class, 'today'])
-        ->middleware('role:admin,piket,wali_kelas')
+        ->middleware('role:admin,piket,wali_kelas,kepala_madrasah')
         ->name('api.attendance.today');
 
     // Kiosk & real-time QR scan endpoint (Admin & Piket)
@@ -73,20 +73,20 @@ Route::middleware('auth')->group(function (): void {
         ->middleware('role:admin,piket')
         ->name('attendances.notes');
 
-    // Daily reports for Admin, Piket & Wali Kelas (Wali Kelas strictly scoped in controller)
-    Route::middleware('role:admin,piket,wali_kelas')->group(function (): void {
+    // Daily reports for Admin, Piket, Kepala Madrasah & Wali Kelas (Wali Kelas strictly scoped in controller)
+    Route::middleware('role:admin,piket,wali_kelas,kepala_madrasah')->group(function (): void {
         Route::get('/reports/daily', [ReportController::class, 'daily'])->name('reports.daily');
         Route::get('/reports/export', [ReportController::class, 'export'])->name('reports.export');
     });
 
     // Monthly recap is not available for Petugas Piket.
-    Route::middleware('role:admin,wali_kelas')->group(function (): void {
+    Route::middleware('role:admin,wali_kelas,kepala_madrasah')->group(function (): void {
         Route::get('/reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
         Route::get('/reports/monthly/export', [ReportController::class, 'exportMonthly'])->name('reports.monthly.export');
     });
 
     Route::get('/reports/logs', [ReportController::class, 'logs'])
-        ->middleware('role:admin')
+        ->middleware('role:admin,kepala_madrasah')
         ->name('reports.logs');
 
     // QR Cards (Admin & Wali Kelas — Wali Kelas strictly scoped in controller)
@@ -95,9 +95,12 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/cards/export-pdf', [MasterDataController::class, 'exportCardsPdf'])->name('cards.export-pdf');
     });
 
-    // Data Guru (Admin penuh; Waka Kurikulum hanya kelola Jabatan & Tugas Tambahan)
-    Route::middleware('role:admin,waka_kurikulum')->group(function (): void {
+    // Data Guru (Admin penuh; Waka Kurikulum edit terbatas; Kepala Madrasah hanya melihat)
+    Route::middleware('role:admin,waka_kurikulum,kepala_madrasah')->group(function (): void {
         Route::get('/teachers', [MasterDataController::class, 'teachers'])->name('teachers.index');
+    });
+
+    Route::middleware('role:admin,waka_kurikulum')->group(function (): void {
         Route::put('/teachers/{teacher}', [MasterDataController::class, 'updateTeacher'])->name('teachers.update');
     });
 
@@ -135,8 +138,8 @@ Route::middleware('auth')->group(function (): void {
             ->name('master.import');
     });
 
-    // Teaching & Picket Schedules: Piket hanya bisa melihat rekap jadwal mengajar dan jadwal piket.
-    Route::middleware('role:admin,piket,waka_kurikulum')->group(function (): void {
+    // Teaching & Picket Schedules: Piket, Waka Kurikulum & Kepala Madrasah hanya bisa melihat rekap jadwal mengajar dan jadwal piket.
+    Route::middleware('role:admin,piket,waka_kurikulum,kepala_madrasah')->group(function (): void {
         Route::get('/teaching-schedules/recap', [TeachingScheduleController::class, 'recap'])->name('teaching-schedules.recap');
         Route::get('/picket-schedules', [PicketScheduleController::class, 'index'])->name('picket-schedules.index');
     });

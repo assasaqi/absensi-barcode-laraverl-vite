@@ -112,10 +112,12 @@ export default function MasterDataPage() {
   const isWali = auth.user?.role === 'wali_kelas';
   const isAdmin = auth.user?.role === 'admin';
   const isWaka = Boolean(auth.user?.isWakaKurikulum) && !isAdmin;
-  const canManageTeachers = !isWaka;
+  const isKepalaMadrasah = auth.user?.role === 'kepala_madrasah';
+  const canManageTeachers = isAdmin;
+  const canEditTeachers = isAdmin || isWaka;
 
   const [tab, setTab] = useState<MasterTab>(
-    initialTab || (isWali ? 'cards' : isWaka ? 'teachers' : 'students'),
+    initialTab || (isWali ? 'cards' : isWaka || isKepalaMadrasah ? 'teachers' : 'students'),
   );
   const [search, setSearch] = useState('');
   const [studentClassFilter, setStudentClassFilter] = useState<string>('all');
@@ -128,10 +130,10 @@ export default function MasterDataPage() {
   const [printQrCodes, setPrintQrCodes] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    setTab(initialTab || (isWali ? 'cards' : isWaka ? 'teachers' : 'students'));
+    setTab(initialTab || (isWali ? 'cards' : isWaka || isKepalaMadrasah ? 'teachers' : 'students'));
     setSearch('');
     setPageIndex(1);
-  }, [initialTab, isWali, isWaka]);
+  }, [initialTab, isWali, isWaka, isKepalaMadrasah]);
 
   useEffect(() => {
     setPageIndex(1);
@@ -790,13 +792,15 @@ export default function MasterDataPage() {
                     <th scope="col" className="col-jabatan" style={{ inlineSize: '11rem' }}>Jabatan</th>
                     <th scope="col" className="col-tugas-tambahan" style={{ inlineSize: '11rem' }}>Tugas Tambahan</th>
                     <th scope="col" style={{ inlineSize: '6.5rem' }}>Status</th>
-                    <th scope="col" className="col-num-right col-aksi" style={{ inlineSize: '10.5rem', whiteSpace: 'nowrap' }}>Aksi</th>
+                    {canEditTeachers && (
+                      <th scope="col" className="col-num-right col-aksi" style={{ inlineSize: '10.5rem', whiteSpace: 'nowrap' }}>Aksi</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {pagedTeachers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ textAlign: 'center', padding: '1.5rem' }}>
+                      <td colSpan={canEditTeachers ? 7 : 6} style={{ textAlign: 'center', padding: '1.5rem' }}>
                         Belum ada data guru yang cocok.
                       </td>
                     </tr>
@@ -832,73 +836,75 @@ export default function MasterDataPage() {
                             {t.isActive ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
-                        <td className="col-num-right col-aksi">
-                          <RowActionMenu
-                            ariaLabel={`Aksi untuk ${t.name}`}
-                            actions={[
-                              {
-                                key: 'edit',
-                                label: isWaka ? 'Edit Jabatan & Tugas' : 'Edit',
-                                iconOnly: true,
-                                icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
-                                onClick: () => openTeacherEdit(t),
-                              },
-                              ...(canManageTeachers && !t.account
-                                ? [
-                                    {
-                                      key: 'account',
-                                      label: 'Buat Akun',
-                                      iconOnly: true,
-                                      icon: <UserPlus size={14} className="icon-teal" aria-hidden="true" />,
-                                      onClick: () => openTeacherAccountCreate(t),
-                                    },
-                                  ]
-                                : []),
-                              ...(canManageTeachers
-                                ? [
-                                    {
-                                      key: 'delete',
-                                      label: 'Hapus',
-                                      iconOnly: true,
-                                      tone: 'danger' as const,
-                                      icon: <Trash size={14} aria-hidden="true" />,
-                                      onClick: () =>
-                                        setConfirmState({
-                                          title: 'Hapus Guru',
-                                          message: `Hapus data guru ${t.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
-                                          confirmLabel: 'Hapus',
-                                          danger: true,
-                                          onConfirm: () => router.delete(`/teachers/${t.id}`, { preserveScroll: true }),
-                                        }),
-                                    },
-                                    {
-                                      key: 'toggle',
-                                      label: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                      iconOnly: true,
-                                      tone: t.isActive ? ('danger' as const) : ('default' as const),
-                                      icon: (
-                                        <Power
-                                          size={14}
-                                          className={t.isActive ? 'icon-red' : 'icon-green'}
-                                          aria-hidden="true"
-                                        />
-                                      ),
-                                      onClick: () =>
-                                        setConfirmState({
-                                          title: t.isActive ? 'Nonaktifkan Guru' : 'Aktifkan Guru',
-                                          message: t.isActive
-                                            ? `Nonaktifkan ${t.name}? Kartu QR tidak dapat dipindai sampai diaktifkan kembali.`
-                                            : `Aktifkan kembali ${t.name} agar dapat melakukan presensi QR?`,
-                                          confirmLabel: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
-                                          danger: t.isActive,
-                                          onConfirm: () => router.post(`/teachers/${t.id}/toggle-active`, {}, { preserveScroll: true }),
-                                        }),
-                                    },
-                                  ]
-                                : []),
-                            ]}
-                          />
-                        </td>
+                        {canEditTeachers && (
+                          <td className="col-num-right col-aksi">
+                            <RowActionMenu
+                              ariaLabel={`Aksi untuk ${t.name}`}
+                              actions={[
+                                {
+                                  key: 'edit',
+                                  label: isWaka ? 'Edit Jabatan & Tugas' : 'Edit',
+                                  iconOnly: true,
+                                  icon: <PencilSimple size={14} className="icon-amber" aria-hidden="true" />,
+                                  onClick: () => openTeacherEdit(t),
+                                },
+                                ...(canManageTeachers && !t.account
+                                  ? [
+                                      {
+                                        key: 'account',
+                                        label: 'Buat Akun',
+                                        iconOnly: true,
+                                        icon: <UserPlus size={14} className="icon-teal" aria-hidden="true" />,
+                                        onClick: () => openTeacherAccountCreate(t),
+                                      },
+                                    ]
+                                  : []),
+                                ...(canManageTeachers
+                                  ? [
+                                      {
+                                        key: 'delete',
+                                        label: 'Hapus',
+                                        iconOnly: true,
+                                        tone: 'danger' as const,
+                                        icon: <Trash size={14} aria-hidden="true" />,
+                                        onClick: () =>
+                                          setConfirmState({
+                                            title: 'Hapus Guru',
+                                            message: `Hapus data guru ${t.name} secara permanen? Tindakan ini tidak dapat dibatalkan.`,
+                                            confirmLabel: 'Hapus',
+                                            danger: true,
+                                            onConfirm: () => router.delete(`/teachers/${t.id}`, { preserveScroll: true }),
+                                          }),
+                                      },
+                                      {
+                                        key: 'toggle',
+                                        label: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                        iconOnly: true,
+                                        tone: t.isActive ? ('danger' as const) : ('default' as const),
+                                        icon: (
+                                          <Power
+                                            size={14}
+                                            className={t.isActive ? 'icon-red' : 'icon-green'}
+                                            aria-hidden="true"
+                                          />
+                                        ),
+                                        onClick: () =>
+                                          setConfirmState({
+                                            title: t.isActive ? 'Nonaktifkan Guru' : 'Aktifkan Guru',
+                                            message: t.isActive
+                                              ? `Nonaktifkan ${t.name}? Kartu QR tidak dapat dipindai sampai diaktifkan kembali.`
+                                              : `Aktifkan kembali ${t.name} agar dapat melakukan presensi QR?`,
+                                            confirmLabel: t.isActive ? 'Nonaktifkan' : 'Aktifkan',
+                                            danger: t.isActive,
+                                            onConfirm: () => router.post(`/teachers/${t.id}/toggle-active`, {}, { preserveScroll: true }),
+                                          }),
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
+                          </td>
+                        )}
                       </tr>
                     ))
                   )}

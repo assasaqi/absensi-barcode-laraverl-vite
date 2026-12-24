@@ -202,6 +202,8 @@ export default function ReportsPage() {
   const isAdmin = auth.user?.role === 'admin';
   const isPiket = auth.user?.role === 'piket';
   const isWali = auth.user?.role === 'wali_kelas';
+  const isKepalaMadrasah = auth.user?.role === 'kepala_madrasah';
+  const canViewLogs = isAdmin || isKepalaMadrasah;
   const locationRestrictionActive = isPiket && Boolean(schoolSetting?.piketLocationEnabled);
   const picketLocation = usePicketLocation({
     enabled: locationRestrictionActive,
@@ -844,7 +846,7 @@ export default function ReportsPage() {
           </section>
         )}
 
-        {tab === 'logs' && isAdmin && (
+        {tab === 'logs' && canViewLogs && (
           <section className="panel-table audit-log-panel">
             <div className="panel-table-head">
               <div>

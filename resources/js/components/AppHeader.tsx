@@ -54,11 +54,12 @@ function useNavModel() {
 
   const isAdmin = currentUser.role === 'admin';
   const isPiket = currentUser.role === 'piket';
+  const isKepalaMadrasah = currentUser.role === 'kepala_madrasah';
   const isManager = isAdmin || isPiket;
   const isWakaKurikulum = Boolean(currentUser.isWakaKurikulum) && !isAdmin;
 
   const reportSubItems: SubNavItem[] =
-    isManager
+    isManager || isKepalaMadrasah
       ? [
           {
             id: 'reports-teacher',
@@ -82,7 +83,7 @@ function useNavModel() {
               path !== '/reports/monthly' &&
               target !== 'teacher',
           },
-          ...(isAdmin
+          ...(isAdmin || isKepalaMadrasah
             ? [
                 {
                   id: 'reports-monthly',
@@ -174,9 +175,11 @@ function useNavModel() {
       ]
     : isPiket
       ? [scheduleRecapSubItem, picketSubItem]
-      : isWakaKurikulum
-        ? [teachersSubItem, scheduleSubItem, picketSubItem]
-        : [];
+      : isKepalaMadrasah
+        ? [teachersSubItem, scheduleRecapSubItem, picketSubItem]
+        : isWakaKurikulum
+          ? [teachersSubItem, scheduleSubItem, picketSubItem]
+          : [];
 
   const allNavItems: NavItem[] = [
     {
@@ -212,7 +215,7 @@ function useNavModel() {
       matchPrefix: ['/reports'],
       label: currentUser.role === 'wali_kelas' ? 'Riwayat & RDM' : 'Riwayat',
       icon: <FileText size={18} className="icon-green" aria-hidden="true" />,
-      visible: isManager || currentUser.role === 'wali_kelas',
+      visible: isManager || isKepalaMadrasah || currentUser.role === 'wali_kelas',
       section: currentUser.role === 'wali_kelas' ? 'Perwalian' : 'Manajemen',
       children: reportSubItems,
     },
@@ -223,10 +226,12 @@ function useNavModel() {
         ? ['/students', '/teachers', '/classes', '/teaching-schedules', '/picket-schedules']
         : isPiket
           ? ['/teaching-schedules/recap', '/picket-schedules']
-          : ['/teachers', '/teaching-schedules', '/picket-schedules'],
+          : isKepalaMadrasah
+            ? ['/teachers', '/teaching-schedules/recap', '/picket-schedules']
+            : ['/teachers', '/teaching-schedules', '/picket-schedules'],
       label: 'Data Master',
       icon: <UsersThree size={18} className="icon-amber" aria-hidden="true" />,
-      visible: isManager || isWakaKurikulum,
+      visible: isManager || isWakaKurikulum || isKepalaMadrasah,
       section: 'Manajemen',
       children: masterSubItems,
     },
@@ -264,9 +269,11 @@ function useNavModel() {
       ? 'Super Admin'
       : currentUser.role === 'piket'
         ? 'Petugas Piket'
-        : currentUser.role === 'guru'
-          ? 'Guru'
-          : 'Wali Kelas';
+        : currentUser.role === 'kepala_madrasah'
+          ? 'Kepala Madrasah'
+          : currentUser.role === 'guru'
+            ? 'Guru'
+            : 'Wali Kelas';
 
   const initials = currentUser.name
     .split(' ')

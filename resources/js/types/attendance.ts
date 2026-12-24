@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'piket' | 'wali_kelas' | 'guru';
+export type Role = 'admin' | 'piket' | 'wali_kelas' | 'guru' | 'kepala_madrasah';
 
 export type AttendanceStatus =
   | 'hadir'

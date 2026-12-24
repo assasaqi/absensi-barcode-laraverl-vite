@@ -56,6 +56,7 @@ const ROLE_LABELS: Record<Role, string> = {
   piket: 'Petugas Piket',
   wali_kelas: 'Wali Kelas',
   guru: 'Guru',
+  kepala_madrasah: 'Kepala Madrasah',
 };
 
 const formatHolidayRange = (holiday: Holiday): string =>
@@ -829,7 +830,7 @@ export default function SettingsPage() {
             <div className="panel-table-head">
               <div>
                 <h2 className="panel-table-title">Akun Pengguna</h2>
-                <div className="panel-table-meta">Kelola akun Super Admin, Petugas Piket, dan PIN keluar Pemindai QR. Akun guru dikelola dari menu Data Guru.</div>
+                <div className="panel-table-meta">Kelola akun Super Admin, Petugas Piket, Kepala Madrasah, dan PIN keluar Pemindai QR. Akun guru dikelola dari menu Data Guru.</div>
               </div>
               <button type="button" className="btn btn-primary" onClick={openUserCreate}>
                 <Plus size={18} aria-hidden="true" />
@@ -895,7 +896,7 @@ export default function SettingsPage() {
                         </td>
                         <td className="mono" style={{ fontSize: '0.8rem' }}>{u.username}</td>
                         <td>
-                          <span className="status-tag" data-tone={u.role === 'admin' ? 'info' : 'neutral'}>
+                          <span className="status-tag" data-tone={u.role === 'admin' || u.role === 'kepala_madrasah' ? 'info' : 'neutral'}>
                             {ROLE_LABELS[u.role]}
                           </span>
                         </td>
@@ -1016,6 +1017,7 @@ export default function SettingsPage() {
                 >
                   <option value="admin">Super Admin</option>
                   <option value="piket">Petugas Piket</option>
+                  <option value="kepala_madrasah">Kepala Madrasah</option>
                 </select>
               </div>
 

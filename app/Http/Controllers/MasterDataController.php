@@ -217,7 +217,7 @@ class MasterDataController extends Controller
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:150'],
             'username' => ['nullable', 'string', 'max:150'],
-            'role' => ['required', Rule::in(['admin', 'piket'])],
+            'role' => ['required', Rule::in(['admin', 'piket', 'kepala_madrasah'])],
             'password' => ['required', 'string', 'min:8', 'max:100'],
             'kiosk_pin' => ['nullable', 'string', 'min:6', 'max:16'],
         ], array_merge([
@@ -264,7 +264,7 @@ class MasterDataController extends Controller
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:150'],
             'username' => ['nullable', 'string', 'max:150'],
-            'role' => ['required', Rule::in(['admin', 'piket'])],
+            'role' => ['required', Rule::in(['admin', 'piket', 'kepala_madrasah'])],
             'password' => ['nullable', 'string', 'min:8', 'max:100'],
             'kiosk_pin' => ['nullable', 'string', 'min:6', 'max:16'],
         ], array_merge([
@@ -1236,9 +1236,10 @@ class MasterDataController extends Controller
         $user = $request->user();
         $isWali = $user->role === 'wali_kelas';
         $isWaka = $user->role !== 'admin' && $user->isWakaKurikulum();
+        $isKepalaMadrasah = $user->role === 'kepala_madrasah';
 
-        // Jalur terbatas Waka Kurikulum untuk halaman Data Guru.
-        if ($tab === 'teachers' && $isWaka) {
+        // Jalur terbatas Waka Kurikulum & Kepala Madrasah (lihat saja) untuk halaman Data Guru.
+        if ($tab === 'teachers' && ($isWaka || $isKepalaMadrasah)) {
             return Inertia::render('MasterDataPage', [
                 'initialTab' => 'teachers',
                 'academicYears' => [],
@@ -1352,7 +1353,7 @@ class MasterDataController extends Controller
                 ? Holiday::query()->orderBy('date')->get()->map(fn ($h) => AttendanceSerializer::holiday($h))->values()
                 : [],
             'users' => $normalizedTab === 'users'
-                ? User::query()->whereIn('role', ['admin', 'piket'])->orderBy('role')->orderBy('name')->get()->map(fn ($u) => AttendanceSerializer::user($u))->values()
+                ? User::query()->whereIn('role', ['admin', 'piket', 'kepala_madrasah'])->orderBy('role')->orderBy('name')->get()->map(fn ($u) => AttendanceSerializer::user($u))->values()
                 : [],
         ]);
     }

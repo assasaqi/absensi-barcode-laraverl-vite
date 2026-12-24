@@ -345,7 +345,8 @@ class ReportController extends Controller
         $today = $now->toDateString();
         $isWali = $user->role === 'wali_kelas';
         $homeroomClassIds = $user->activeHomeroomClassIds();
-        $effectiveTab = $tab === 'logs' && $user->role !== 'admin' ? 'daily' : $tab;
+        $canViewLogs = in_array($user->role, ['admin', 'kepala_madrasah'], true);
+        $effectiveTab = $tab === 'logs' && ! $canViewLogs ? 'daily' : $tab;
 
         $selectedDate = $this->sanitizeDate((string) $request->query('date', ''), $today);
         $selectedDateObj = CarbonImmutable::parse($selectedDate, $timezone);
@@ -398,7 +399,7 @@ class ReportController extends Controller
             $attendances = $attendancesQuery->get();
         }
 
-        $logs = ($effectiveTab === 'logs' && $user->role === 'admin')
+        $logs = ($effectiveTab === 'logs' && $canViewLogs)
             ? AttendanceLog::query()->with('actor')->orderByDesc('created_at')->orderByDesc('id')->limit(200)->get()
             : collect();
 

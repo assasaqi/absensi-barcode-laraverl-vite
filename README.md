@@ -17,7 +17,7 @@ Aplikasi presensi sekolah berbasis **QR Code** untuk guru dan siswa. Dibangun de
 - **Generate Alpa otomatis** pada pukul 17:00 sesuai zona waktu sekolah (dijalankan melalui Laravel Scheduler).
 - **Ekspor laporan**:
   - Riwayat harian Guru/Siswa ke **PDF** dan **XLSX**
-  - Rekap bulanan Admin/Wali Kelas ke **PDF** dan **XLSX**
+  - Rekap bulanan Admin/Wali Kelas/Kepala Madrasah ke **PDF** dan **XLSX**
   - Kartu QR Guru/Siswa ke **PDF** dan **JPG**
 - **Manajemen data master**:
   - Data Guru, Siswa, dan Kelas
@@ -27,13 +27,13 @@ Aplikasi presensi sekolah berbasis **QR Code** untuk guru dan siswa. Dibangun de
 - **Jadwal Mengajar dan Jadwal Piket**:
   - Pengelolaan jadwal oleh Admin dan Waka Kurikulum
   - Rekap Jadwal Mengajar dengan kolom kelas yang lebar dan PegID di bawah nama guru
-  - Tampilan read-only untuk Petugas Piket
+  - Tampilan read-only untuk Petugas Piket dan Kepala Madrasah
 - **Pengaturan sistem**:
   - Profil sekolah dan kop laporan
   - Hari operasional, aturan jam presensi, tahun ajaran
   - Hari libur nasional/sekolah termasuk rentang tanggal
   - Akun pengguna dan PIN Kiosk
-- **Audit Log** perubahan presensi (khusus Admin).
+- **Audit Log** perubahan presensi (Admin & Kepala Madrasah).
 
 ---
 
@@ -44,6 +44,7 @@ Aplikasi presensi sekolah berbasis **QR Code** untuk guru dan siswa. Dibangun de
 | **Admin (Super Admin)** | Seluruh fitur: Dashboard, Kiosk QR, Riwayat Guru/Siswa, aksi input/edit kehadiran, Rekap Bulanan, Audit Log, Data Master, Jadwal Mengajar & Piket, Pengaturan, Akun & PIN, Hari Libur, Generate Alpa. |
 | **Petugas Piket** | Dashboard, Kiosk QR, Riwayat Guru/Siswa beserta aksi **Input Kehadiran** dan **Edit Kehadiran** (status, jam, catatan), ekspor riwayat harian, Rekap Jadwal Mengajar, dan Jadwal Piket (read-only). Tidak dapat mengakses Rekap Bulanan, Audit Log, Data Master, atau Pengaturan. |
 | **Wali Kelas** | Dashboard, Riwayat Harian siswa kelas perwalian, input Sakit/Izin siswa perwalian, Rekap Bulanan siswa perwalian, dan Kartu QR kelas perwalian. |
+| **Kepala Madrasah** | Pemantauan **read-only**: Dashboard, Riwayat Guru/Siswa beserta ekspor, Rekap Bulanan beserta ekspor, Audit Log, Data Guru (lihat saja), Rekap Jadwal Mengajar, dan Jadwal Piket (read-only). Tidak dapat menginput/mengubah data, memindai QR, atau membuka Pengaturan. |
 | **Guru** | Portal **Presensi Saya**: presensi hari ini, riwayat bulanan, jadwal mengajar pribadi, dan ekspor riwayat pribadi. |
 | **Waka Kurikulum** | Ditambahkan melalui tugas tambahan guru (`Waka Kurikulum`). Dapat melihat Data Guru dengan edit terbatas (jabatan/tugas tambahan), mengelola Jadwal Mengajar dan Jadwal Piket, serta melihat rekapnya. |
 
@@ -138,6 +139,7 @@ Gunakan hanya untuk pengembangan/lokal:
 |---|---|---|---|
 | Admin | `50202062186002` | `demo1234` | `1234` |
 | Petugas Piket | `piket` | `demo1234` | `1234` |
+| Kepala Madrasah | `196805121995121001` | `demo1234` | - |
 | Wali Kelas | `198403152010012014` | `demo1234` | `1234` |
 | Guru | `199002082018012007` | `demo1234` | - |
 
