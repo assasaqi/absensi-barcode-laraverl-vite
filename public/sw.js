@@ -12,7 +12,7 @@
  *
  * Naikkan VERSION jika ingin membersihkan cache aset lama setelah deploy besar.
  */
-const VERSION = 'presensiqr-v1';
+const VERSION = 'presensiqr-v7';
 const ASSET_CACHE = `${VERSION}-assets`;
 const OFFLINE_FALLBACK = '/offline.html';
 

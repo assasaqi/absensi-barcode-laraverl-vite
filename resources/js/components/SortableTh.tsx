@@ -1,23 +1,31 @@
 import { ArrowsDownUp, CaretDown, CaretUp } from '@phosphor-icons/react';
-import {
-  ActivitySortKey,
-  ActivitySortState,
-  sortHeaderAria,
-} from '../services/activitySort';
+import { ActivitySortDir, ActivitySortKey } from '../services/activitySort';
 
-interface SortableThProps {
+export type SortState<TKey extends string = ActivitySortKey> = {
+  key: TKey;
+  dir: ActivitySortDir;
+} | null;
+
+interface SortableThProps<TKey extends string = ActivitySortKey> {
   label: string;
-  sortKey: ActivitySortKey;
-  sort: ActivitySortState;
-  onToggle: (key: ActivitySortKey) => void;
+  sortKey: TKey;
+  sort: SortState<TKey>;
+  onToggle: (key: TKey) => void;
   className?: string;
 }
 
-export function SortableTh({ label, sortKey, sort, onToggle, className }: SortableThProps) {
+export function SortableTh<TKey extends string = ActivitySortKey>({
+  label,
+  sortKey,
+  sort,
+  onToggle,
+  className,
+}: SortableThProps<TKey>) {
   const active = sort?.key === sortKey;
+  const ariaSort = !active ? 'none' : sort?.dir === 'asc' ? 'ascending' : 'descending';
 
   return (
-    <th scope="col" className={className} aria-sort={sortHeaderAria(sort, sortKey)}>
+    <th scope="col" className={className} aria-sort={ariaSort}>
       <button
         type="button"
         className="sort-header-btn"

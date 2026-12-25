@@ -6,6 +6,7 @@ use App\Models\AcademicYear;
 use App\Models\Attendance;
 use App\Models\AttendanceLog;
 use App\Models\AttendanceRule;
+use App\Models\CalendarEvent;
 use App\Models\Holiday;
 use App\Models\SchoolClass;
 use App\Models\Student;
@@ -135,6 +136,21 @@ class AttendanceSerializer
             'name' => $holiday->name,
             'description' => $holiday->description ?? '',
             'isNational' => (bool) $holiday->is_national,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function calendarEvent(CalendarEvent $event): array
+    {
+        return [
+            'id' => (int) $event->id,
+            'startDate' => $event->start_date?->format('Y-m-d') ?? '',
+            'endDate' => $event->end_date?->format('Y-m-d') ?? $event->start_date?->format('Y-m-d') ?? '',
+            'title' => $event->title,
+            'category' => $event->category,
+            'description' => $event->description ?? '',
+            'source' => $event->source ?? '',
+            'academicYear' => $event->academic_year ?? '',
         ];
     }
 

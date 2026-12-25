@@ -9,10 +9,12 @@ use App\Models\Teacher;
 use App\Models\TeacherPicketSchedule;
 use App\Models\TeachingSchedule;
 use App\Models\User;
+use App\Services\QrCardImageService;
 use App\Support\AttendanceSerializer;
 use App\Support\ReportFormatter;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -27,6 +29,55 @@ class GuruPortalController extends Controller
     public function schedule(Request $request): Response
     {
         return $this->renderPortal($request, 'schedule');
+    }
+
+    /**
+     * Halaman cetak kartu QR milik guru yang sedang masuk.
+     */
+    public function card(Request $request): Response
+    {
+        $teacher = $this->resolveTeacher($request->user());
+
+        return Inertia::render('GuruCardPage', [
+            'teacher' => AttendanceSerializer::teacher($teacher, includeQrToken: false),
+        ]);
+    }
+
+    /**
+     * Kartu QR guru dalam format JPG atau PNG (inline untuk pratinjau, attachment untuk unduhan).
+     */
+    public function cardImage(Request $request, string $format, QrCardImageService $cardImages): \Illuminate\Http\Response
+    {
+        if (! in_array($format, ['jpg', 'png'], true)) {
+            abort(404);
+        }
+
+        $teacher = $this->resolveTeacher($request->user());
+        $schoolName = (string) (SchoolSetting::current()->name ?? '');
+
+        $card = [
+            'name' => $teacher->name,
+            'identifier' => $teacher->nip ? "PegID {$teacher->nip}" : 'Guru',
+            'sub' => $teacher->positionLabel(),
+            'token' => (string) $teacher->qr_token,
+            'badge' => 'KARTU GURU',
+        ];
+
+        $image = $format === 'png'
+            ? $cardImages->renderPng($card, $schoolName)
+            : $cardImages->render($card, $schoolName);
+
+        $slug = Str::slug($teacher->name) ?: 'guru-'.$teacher->id;
+        $filename = "kartu-qr-guru-{$slug}.{$format}";
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response($image, 200, [
+            'Content-Type' => $format === 'png' ? 'image/png' : 'image/jpeg',
+            'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
+            'Content-Length' => (string) strlen($image),
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function export(Request $request): StreamedResponse|\Illuminate\Http\Response

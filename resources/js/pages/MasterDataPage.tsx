@@ -556,14 +556,15 @@ export default function MasterDataPage() {
                 </search>
               </div>
 
-              <div className="page-actions panel-table-actions master-icon-actions no-print">
+              <div className="page-actions panel-table-actions no-print">
                 <a
                   href="/import-template/students"
-                  className="btn btn-icon-only"
+                  className="btn"
                   aria-label="Unduh Template Excel Siswa"
-                  title="Template Excel"
+                  title="Unduh Template Excel Siswa"
                 >
-                  <DownloadSimple size={20} className="icon-green" aria-hidden="true" />
+                  <DownloadSimple size={18} className="icon-green" aria-hidden="true" />
+                  <span>Template Excel</span>
                 </a>
 
                 <input
@@ -575,22 +576,24 @@ export default function MasterDataPage() {
                 />
                 <button
                   type="button"
-                  className="btn btn-icon-only"
+                  className="btn"
                   onClick={() => studentImportRef.current?.click()}
                   aria-label="Impor Excel atau CSV Siswa"
-                  title="Impor Excel/CSV"
+                  title="Impor Excel/CSV Siswa"
                 >
-                  <UploadSimple size={20} className="icon-teal" aria-hidden="true" />
+                  <UploadSimple size={18} className="icon-teal" aria-hidden="true" />
+                  <span>Impor Excel</span>
                 </button>
 
                 <button
                   type="button"
-                  className="btn btn-primary btn-icon-only"
+                  className="btn btn-primary"
                   onClick={openStudentCreate}
-                  aria-label="Tambah"
-                  title="Tambah"
+                  aria-label="Tambah Siswa"
+                  title="Tambah Siswa"
                 >
-                  <Plus size={20} aria-hidden="true" />
+                  <Plus size={18} aria-hidden="true" />
+                  <span>Tambah</span>
                 </button>
               </div>
             </div>
@@ -741,14 +744,15 @@ export default function MasterDataPage() {
               </div>
 
               {canManageTeachers && (
-                <div className="page-actions panel-table-actions master-icon-actions no-print">
+                <div className="page-actions panel-table-actions no-print">
                   <a
                     href="/import-template/teachers"
-                    className="btn btn-icon-only"
+                    className="btn"
                     aria-label="Unduh Template Excel Guru"
-                    title="Template Excel"
+                    title="Unduh Template Excel Guru"
                   >
-                    <DownloadSimple size={20} className="icon-green" aria-hidden="true" />
+                    <DownloadSimple size={18} className="icon-green" aria-hidden="true" />
+                    <span>Template Excel</span>
                   </a>
 
                   <input
@@ -760,22 +764,24 @@ export default function MasterDataPage() {
                   />
                   <button
                     type="button"
-                    className="btn btn-icon-only"
+                    className="btn"
                     onClick={() => teacherImportRef.current?.click()}
                     aria-label="Impor Excel atau CSV Guru"
-                    title="Impor Excel/CSV"
+                    title="Impor Excel/CSV Guru"
                   >
-                    <UploadSimple size={20} className="icon-teal" aria-hidden="true" />
+                    <UploadSimple size={18} className="icon-teal" aria-hidden="true" />
+                    <span>Impor Excel</span>
                   </button>
 
                   <button
                     type="button"
-                    className="btn btn-primary btn-icon-only"
+                    className="btn btn-primary"
                     onClick={openTeacherCreate}
-                    aria-label="Tambah"
-                    title="Tambah"
+                    aria-label="Tambah Guru"
+                    title="Tambah Guru"
                   >
-                    <Plus size={20} aria-hidden="true" />
+                    <Plus size={18} aria-hidden="true" />
+                    <span>Tambah</span>
                   </button>
                 </div>
               )}
@@ -965,12 +971,13 @@ export default function MasterDataPage() {
               <div className="page-actions panel-table-actions no-print">
                 <button
                   type="button"
-                  className="btn btn-primary btn-icon-only"
+                  className="btn btn-primary"
                   onClick={openClassCreate}
-                  aria-label="Tambah"
-                  title="Tambah"
+                  aria-label="Tambah Kelas"
+                  title="Tambah Kelas"
                 >
-                  <Plus size={20} aria-hidden="true" />
+                  <Plus size={18} aria-hidden="true" />
+                  <span>Tambah</span>
                 </button>
               </div>
             </div>
@@ -1110,13 +1117,14 @@ export default function MasterDataPage() {
               <div className="page-actions panel-table-actions no-print">
                 <button
                   type="button"
-                  className="btn btn-icon-only"
+                  className="btn"
                   disabled={cardEntities.length === 0}
                   onClick={() => setPrintPreviewOpen(true)}
                   aria-label="Pratinjau PDF Kartu QR"
                   title="Pratinjau PDF Kartu QR"
                 >
-                  <FilePdf size={20} className="icon-red" aria-hidden="true" />
+                  <FilePdf size={18} className="icon-red" aria-hidden="true" />
+                  <span>Pratinjau PDF</span>
                 </button>
               </div>
             </div>

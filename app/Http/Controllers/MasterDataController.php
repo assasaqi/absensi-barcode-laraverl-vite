@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
 use App\Models\AttendanceRule;
+use App\Models\CalendarEvent;
 use App\Models\Holiday;
 use App\Models\SchoolClass;
 use App\Models\SchoolSetting;
@@ -70,14 +71,14 @@ class MasterDataController extends Controller
         return $this->renderSettings('users');
     }
 
+    public function securitySetting(Request $request): Response
+    {
+        return $this->renderSettings('security');
+    }
+
     public function rules(Request $request): Response
     {
         return $this->renderSettings('rules');
-    }
-
-    public function holidays(Request $request): Response
-    {
-        return $this->renderSettings('holidays');
     }
 
     public function academicYears(Request $request): Response
@@ -135,7 +136,7 @@ class MasterDataController extends Controller
     public function updateSchoolSetting(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'section' => ['nullable', Rule::in(['profile', 'operational', 'location'])],
+            'section' => ['nullable', Rule::in(['profile', 'operational', 'location', 'recaptcha'])],
             'name' => ['sometimes', 'required', 'string', 'max:150'],
             'npsn' => ['sometimes', 'nullable', 'string', 'max:30'],
             'address' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -149,6 +150,9 @@ class MasterDataController extends Controller
             'location_latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
             'location_longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
             'location_radius_meters' => ['sometimes', 'required', 'integer', 'between:10,5000'],
+            'recaptcha_enabled' => ['sometimes', 'boolean'],
+            'recaptcha_site_key' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'recaptcha_secret_key' => ['sometimes', 'nullable', 'string', 'max:255'],
         ], [
             'location_latitude.numeric' => 'Garis lintang (latitude) harus berupa angka yang valid.',
             'location_latitude.between' => 'Garis lintang harus di antara -90 hingga 90.',
@@ -181,6 +185,31 @@ class MasterDataController extends Controller
             ])->withInput();
         }
 
+        $nextRecaptchaEnabled = array_key_exists('recaptcha_enabled', $validated)
+            ? (bool) $validated['recaptcha_enabled']
+            : (bool) ($setting->recaptcha_enabled ?? false);
+
+        $nextRecaptchaSiteKey = array_key_exists('recaptcha_site_key', $validated)
+            ? (($trimmed = trim((string) ($validated['recaptcha_site_key'] ?? ''))) !== '' ? $trimmed : null)
+            : $setting->recaptcha_site_key;
+
+        $nextRecaptchaSecretKey = array_key_exists('recaptcha_secret_key', $validated)
+            ? (($trimmed = trim((string) ($validated['recaptcha_secret_key'] ?? ''))) !== '' ? $trimmed : null)
+            : $setting->recaptcha_secret_key;
+
+        if ($nextRecaptchaEnabled) {
+            $recaptchaErrors = [];
+            if (! $nextRecaptchaSiteKey) {
+                $recaptchaErrors['recaptcha_site_key'] = 'Site Key reCAPTCHA wajib diisi saat reCAPTCHA diaktifkan.';
+            }
+            if (! $nextRecaptchaSecretKey) {
+                $recaptchaErrors['recaptcha_secret_key'] = 'Secret Key reCAPTCHA wajib diisi saat reCAPTCHA diaktifkan.';
+            }
+            if ($recaptchaErrors !== []) {
+                return back()->withErrors($recaptchaErrors)->withInput();
+            }
+        }
+
         $setting->update([
             'name' => $validated['name'] ?? $setting->name,
             'npsn' => array_key_exists('npsn', $validated) ? ($validated['npsn'] ?? '') : $setting->npsn,
@@ -200,12 +229,16 @@ class MasterDataController extends Controller
             'location_radius_meters' => isset($validated['location_radius_meters'])
                 ? (int) $validated['location_radius_meters']
                 : (int) ($setting->location_radius_meters ?: 100),
+            'recaptcha_enabled' => $nextRecaptchaEnabled,
+            'recaptcha_site_key' => $nextRecaptchaSiteKey,
+            'recaptcha_secret_key' => $nextRecaptchaSecretKey,
         ]);
 
         $message = match ($validated['section'] ?? null) {
             'profile' => 'Profil madrasah berhasil diperbarui.',
             'operational' => 'Parameter operasional pemindai QR berhasil diperbarui.',
             'location' => 'Pengaturan lokasi presensi Petugas Piket berhasil diperbarui.',
+            'recaptcha' => 'Pengaturan Google reCAPTCHA berhasil diperbarui.',
             default => 'Pengaturan madrasah berhasil diperbarui.',
         };
 
@@ -810,6 +843,71 @@ class MasterDataController extends Controller
 
     public function storeHoliday(Request $request): RedirectResponse
     {
+        $validated = $this->validateHoliday($request);
+
+        Holiday::create($validated);
+
+        $range = $this->formatDateRangeLabel($validated['date'], $validated['end_date']);
+
+        return back()->with('success', "Hari libur {$validated['name']} ({$range}) ditambahkan.");
+    }
+
+    public function updateHoliday(Request $request, Holiday $holiday): RedirectResponse
+    {
+        $validated = $this->validateHoliday($request, $holiday->id);
+
+        $holiday->update($validated);
+
+        $range = $this->formatDateRangeLabel($validated['date'], $validated['end_date']);
+
+        return back()->with('success', "Hari libur {$holiday->name} ({$range}) diperbarui.");
+    }
+
+    public function destroyHoliday(Holiday $holiday): RedirectResponse
+    {
+        $holiday->delete();
+
+        return back()->with('success', 'Hari libur berhasil dihapus.');
+    }
+
+    public function storeCalendarEvent(Request $request): RedirectResponse
+    {
+        $validated = $this->validateCalendarEvent($request);
+
+        $event = CalendarEvent::create([
+            ...$validated,
+            'source' => $request->user()?->role === 'admin' ? 'Manual Admin' : 'Waka Kurikulum',
+            'academic_year' => AcademicYear::current()?->name,
+        ]);
+
+        $range = $this->formatDateRangeLabel($validated['start_date'], $validated['end_date']);
+
+        return back()->with('success', "Agenda {$event->title} ({$range}) ditambahkan.");
+    }
+
+    public function updateCalendarEvent(Request $request, CalendarEvent $calendarEvent): RedirectResponse
+    {
+        $validated = $this->validateCalendarEvent($request);
+
+        $calendarEvent->update($validated);
+
+        $range = $this->formatDateRangeLabel($validated['start_date'], $validated['end_date']);
+
+        return back()->with('success', "Agenda {$calendarEvent->title} ({$range}) diperbarui.");
+    }
+
+    public function destroyCalendarEvent(CalendarEvent $calendarEvent): RedirectResponse
+    {
+        $calendarEvent->delete();
+
+        return back()->with('success', 'Agenda kalender berhasil dihapus.');
+    }
+
+    /**
+     * @return array{date: string, end_date: string, name: string, description: ?string, is_national: bool}
+     */
+    private function validateHoliday(Request $request, ?int $ignoreId = null): array
+    {
         $validated = $request->validate([
             'date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:date'],
@@ -821,6 +919,7 @@ class MasterDataController extends Controller
         ]);
 
         $overlap = Holiday::query()
+            ->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))
             ->where('date', '<=', $validated['end_date'])
             ->where(function ($query) use ($validated): void {
                 $query->where('end_date', '>=', $validated['date'])
@@ -836,26 +935,42 @@ class MasterDataController extends Controller
             ]);
         }
 
-        Holiday::create([
+        return [
             'date' => $validated['date'],
             'end_date' => $validated['end_date'],
             'name' => $validated['name'],
             'description' => $validated['description'] ?? null,
             'is_national' => (bool) ($validated['is_national'] ?? true),
-        ]);
-
-        $range = $validated['date'] === $validated['end_date']
-            ? $validated['date']
-            : "{$validated['date']} s.d. {$validated['end_date']}";
-
-        return back()->with('success', "Hari libur {$validated['name']} ({$range}) ditambahkan.");
+        ];
     }
 
-    public function destroyHoliday(Holiday $holiday): RedirectResponse
+    /**
+     * @return array{start_date: string, end_date: string, title: string, category: string, description: ?string}
+     */
+    private function validateCalendarEvent(Request $request): array
     {
-        $holiday->delete();
+        $validated = $request->validate([
+            'start_date' => ['required', 'date_format:Y-m-d'],
+            'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'title' => ['required', 'string', 'max:150'],
+            'category' => ['required', Rule::in(['semester', 'mpls', 'asesmen', 'ujian', 'rapor', 'kegiatan'])],
+            'description' => ['nullable', 'string', 'max:500'],
+        ], [
+            'end_date.after_or_equal' => 'Tanggal berakhir tidak boleh sebelum tanggal mulai.',
+        ]);
 
-        return back()->with('success', 'Hari libur berhasil dihapus.');
+        return [
+            'start_date' => $validated['start_date'],
+            'end_date' => $validated['end_date'],
+            'title' => $validated['title'],
+            'category' => $validated['category'],
+            'description' => $validated['description'] ?? null,
+        ];
+    }
+
+    private function formatDateRangeLabel(string $start, string $end): string
+    {
+        return $start === $end ? $start : "{$start} s.d. {$end}";
     }
 
     public function downloadTemplate(string $type): StreamedResponse
@@ -1338,22 +1453,31 @@ class MasterDataController extends Controller
 
     private function renderSettings(string $tab): Response
     {
-        $normalizedTab = in_array($tab, ['academic-years', 'rules'], true) ? 'operational' : $tab;
+        $normalizedTab = match ($tab) {
+            'academic-years', 'rules' => 'operational',
+            'security' => 'school',
+            default => $tab,
+        };
+        $setting = $normalizedTab === 'school' ? SchoolSetting::currentOrNull() : null;
 
         return Inertia::render('SettingsPage', [
-            'initialTab' => $tab,
+            'initialTab' => $normalizedTab,
             'academicYears' => $normalizedTab === 'operational'
                 ? AcademicYear::query()->orderByDesc('is_active')->orderByDesc('id')->get()->map(fn ($y) => AttendanceSerializer::academicYear($y))->values()
                 : [],
             'rules' => $normalizedTab === 'operational'
                 ? AttendanceRule::query()->orderBy('target_type')->orderBy('day_of_week')->get()->map(fn ($r) => AttendanceSerializer::rule($r))->values()
                 : [],
-            'holidays' => $normalizedTab === 'holidays'
-                ? Holiday::query()->orderBy('date')->get()->map(fn ($h) => AttendanceSerializer::holiday($h))->values()
-                : [],
             'users' => $normalizedTab === 'users'
                 ? User::query()->whereIn('role', ['admin', 'piket', 'kepala_madrasah'])->orderBy('role')->orderBy('name')->get()->map(fn ($u) => AttendanceSerializer::user($u))->values()
                 : [],
+            'recaptchaConfig' => $normalizedTab === 'school'
+                ? [
+                    'enabled' => (bool) ($setting?->recaptcha_enabled ?? false),
+                    'siteKey' => (string) ($setting?->recaptcha_site_key ?? ''),
+                    'secretKey' => (string) ($setting?->recaptcha_secret_key ?? ''),
+                ]
+                : null,
         ]);
     }
 }

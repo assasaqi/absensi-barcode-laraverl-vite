@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AttendanceActionController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuruPortalController;
 use App\Http\Controllers\HomeController;
@@ -23,6 +24,8 @@ Route::middleware('guest')->group(function (): void {
 
 Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/api/app-release', [HomeController::class, 'release'])->name('api.app-release');
+    Route::post('/api/app-release/ack', [HomeController::class, 'acknowledgeRelease'])->name('api.app-release.ack');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->middleware('role:admin,piket,wali_kelas')
@@ -33,6 +36,14 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/guru', [GuruPortalController::class, 'daily'])->name('guru.daily');
         Route::get('/guru/schedule', [GuruPortalController::class, 'schedule'])->name('guru.schedule');
         Route::get('/guru/export', [GuruPortalController::class, 'export'])->name('guru.export');
+    });
+
+    // Kartu QR pribadi untuk setiap guru (termasuk wali kelas yang tertaut data guru).
+    Route::middleware('role:guru,wali_kelas')->group(function (): void {
+        Route::get('/kartu-qr-saya', [GuruPortalController::class, 'card'])->name('my-card');
+        Route::get('/kartu-qr-saya/{format}', [GuruPortalController::class, 'cardImage'])
+            ->whereIn('format', ['jpg', 'png'])
+            ->name('my-card.image');
     });
 
     Route::get('/api/attendance/today', [KioskController::class, 'today'])
@@ -101,6 +112,23 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/teachers/{teacher}', [MasterDataController::class, 'updateTeacher'])->name('teachers.update');
     });
 
+    // Kalender agenda & hari libur (Admin, Kepala Madrasah, seluruh Guru & Wali Kelas, serta Waka Kurikulum).
+    Route::middleware('role:admin,kepala_madrasah,guru,wali_kelas,waka_kurikulum')->group(function (): void {
+        Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
+    });
+
+    // Pengelolaan agenda kalender & hari libur (Super Admin & Waka Kurikulum).
+    Route::middleware('role:admin,waka_kurikulum')->group(function (): void {
+        Route::get('/holidays', [CalendarController::class, 'holidays'])->name('holidays.index');
+        Route::post('/holidays', [MasterDataController::class, 'storeHoliday'])->name('holidays.store');
+        Route::put('/holidays/{holiday}', [MasterDataController::class, 'updateHoliday'])->name('holidays.update');
+        Route::delete('/holidays/{holiday}', [MasterDataController::class, 'destroyHoliday'])->name('holidays.destroy');
+
+        Route::post('/calendar-events', [MasterDataController::class, 'storeCalendarEvent'])->name('calendar-events.store');
+        Route::put('/calendar-events/{calendarEvent}', [MasterDataController::class, 'updateCalendarEvent'])->name('calendar-events.update');
+        Route::delete('/calendar-events/{calendarEvent}', [MasterDataController::class, 'destroyCalendarEvent'])->name('calendar-events.destroy');
+    });
+
     // Master Data (Super Admin only)
     Route::middleware('role:admin')->group(function (): void {
         Route::get('/students', [MasterDataController::class, 'students'])->name('students.index');
@@ -158,6 +186,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/settings/school', [MasterDataController::class, 'schoolSetting'])->name('settings.school');
         Route::get('/settings/operational', [MasterDataController::class, 'operationalSetting'])->name('settings.operational');
         Route::get('/settings/users', [MasterDataController::class, 'users'])->name('settings.users');
+        Route::get('/settings/security', [MasterDataController::class, 'securitySetting'])->name('settings.security');
         Route::put('/settings/school', [MasterDataController::class, 'updateSchoolSetting'])->name('settings.school.update');
         Route::post('/settings/school/logo', [MasterDataController::class, 'uploadSchoolLogo'])->name('settings.school.logo.upload');
         Route::delete('/settings/school/logo', [MasterDataController::class, 'deleteSchoolLogo'])->name('settings.school.logo.delete');
@@ -173,9 +202,5 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/attendance-rules', [MasterDataController::class, 'rules'])->name('rules.index');
         Route::post('/attendance-rules', [MasterDataController::class, 'storeRule'])->name('rules.store');
         Route::delete('/attendance-rules/{attendanceRule}', [MasterDataController::class, 'destroyRule'])->name('rules.destroy');
-
-        Route::get('/holidays', [MasterDataController::class, 'holidays'])->name('holidays.index');
-        Route::post('/holidays', [MasterDataController::class, 'storeHoliday'])->name('holidays.store');
-        Route::delete('/holidays/{holiday}', [MasterDataController::class, 'destroyHoliday'])->name('holidays.destroy');
     });
 });

@@ -26,6 +26,14 @@ export interface SchoolSettings {
   locationLatitude?: number | null;
   locationLongitude?: number | null;
   locationRadiusMeters?: number;
+  recaptchaEnabled?: boolean;
+  recaptchaSiteKey?: string | null;
+}
+
+export interface RecaptchaConfig {
+  enabled: boolean;
+  siteKey: string;
+  secretKey: string;
 }
 
 export interface AcademicYear {
@@ -112,6 +120,19 @@ export interface Holiday {
   isNational: boolean;
 }
 
+export type CalendarEventCategory = 'semester' | 'mpls' | 'asesmen' | 'ujian' | 'rapor' | 'kegiatan';
+
+export interface CalendarEvent {
+  id: number;
+  startDate: string;
+  endDate: string;
+  title: string;
+  category: CalendarEventCategory;
+  description?: string;
+  source?: string;
+  academicYear?: string;
+}
+
 export interface AttendanceRecord {
   id: number;
   date: string;
@@ -156,12 +177,22 @@ export interface ScanEvaluation {
   auditLog?: Omit<AttendanceLog, 'id' | 'attendanceId'>;
 }
 
+export interface AppReleaseInfo {
+  version: string;
+  seenVersion?: string | null;
+  releasedAt: string;
+  title: string;
+  summary: string;
+  features: string[];
+}
+
 export interface SharedPageProps {
   auth: {
     user: User | null;
   };
   schoolSetting: SchoolSettings;
   activeAcademicYear: AcademicYear | null;
+  appRelease?: AppReleaseInfo;
   flash: {
     success?: string | null;
     error?: string | null;

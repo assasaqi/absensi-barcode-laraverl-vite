@@ -212,28 +212,31 @@ export default function GuruPage() {
     <div className="page-actions panel-table-actions no-print">
       <a
         href={`/guru/export?${exportQueryString}&format=xlsx`}
-        className="btn btn-tonal btn-icon-only"
+        className="btn btn-tonal"
         aria-label="Unduh Excel"
         title="Unduh Excel"
       >
-        <FileXls size={20} className="icon-green" aria-hidden="true" />
+        <FileXls size={18} className="icon-green" aria-hidden="true" />
+        <span>Unduh Excel</span>
       </a>
       <a
         href={`/guru/export?${exportQueryString}&format=pdf`}
-        className="btn btn-icon-only"
+        className="btn"
         aria-label="Unduh PDF"
         title="Unduh PDF"
       >
-        <FilePdf size={20} className="icon-red" aria-hidden="true" />
+        <FilePdf size={18} className="icon-red" aria-hidden="true" />
+        <span>Unduh PDF</span>
       </a>
       <button
         type="button"
-        className="btn btn-icon-only"
+        className="btn"
         onClick={() => window.print()}
         aria-label="Cetak Presensi"
         title="Cetak"
       >
-        <Printer size={20} className="icon-indigo" aria-hidden="true" />
+        <Printer size={18} className="icon-indigo" aria-hidden="true" />
+        <span>Cetak</span>
       </button>
     </div>
   );

@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
   Buildings,
+  CalendarBlank,
   CalendarCheck,
   CalendarDots,
   ChartBar,
@@ -203,6 +204,17 @@ function useNavModel() {
       section: 'Menu Utama',
     },
     {
+      id: 'my-card',
+      href: '/kartu-qr-saya',
+      matchPrefix: ['/kartu-qr-saya'],
+      label: 'Kartu QR Saya',
+      icon: <IdentificationCard size={18} className="icon-pink" aria-hidden="true" />,
+      visible:
+        Boolean(currentUser.teacherId) &&
+        (currentUser.role === 'guru' || currentUser.role === 'wali_kelas'),
+      section: currentUser.role === 'wali_kelas' ? 'Perwalian' : 'Menu Utama',
+    },
+    {
       id: 'kiosk',
       href: '/kiosk',
       matchPrefix: ['/kiosk'],
@@ -222,6 +234,15 @@ function useNavModel() {
       children: reportSubItems,
     },
     {
+      id: 'wali-cards',
+      href: '/cards',
+      matchPrefix: ['/cards'],
+      label: 'Kartu QR Siswa',
+      icon: <IdentificationCard size={18} className="icon-pink" aria-hidden="true" />,
+      visible: currentUser.role === 'wali_kelas',
+      section: 'Perwalian',
+    },
+    {
       id: 'master',
       href: isAdmin ? '/students' : isPiket || isKepalaMadrasah ? '/teaching-schedules/recap' : '/teachers',
       matchPrefix: isAdmin
@@ -236,6 +257,25 @@ function useNavModel() {
       children: masterSubItems,
     },
     {
+      id: 'calendar',
+      href: '/calendar',
+      matchPrefix: ['/calendar', '/holidays'],
+      label: 'Kalender',
+      icon: <CalendarBlank size={18} className="icon-teal" aria-hidden="true" />,
+      visible:
+        isAdmin ||
+        isKepalaMadrasah ||
+        currentUser.role === 'guru' ||
+        currentUser.role === 'wali_kelas' ||
+        isWakaKurikulum,
+      section:
+        isAdmin || isKepalaMadrasah || isWakaKurikulum
+          ? 'Manajemen'
+          : currentUser.role === 'wali_kelas'
+            ? 'Perwalian'
+            : 'Menu Utama',
+    },
+    {
       id: 'cards',
       href: '/cards',
       matchPrefix: ['/cards'],
@@ -245,18 +285,9 @@ function useNavModel() {
       section: 'Manajemen',
     },
     {
-      id: 'wali-cards',
-      href: '/cards',
-      matchPrefix: ['/cards'],
-      label: 'Kartu QR Siswa',
-      icon: <IdentificationCard size={18} className="icon-pink" aria-hidden="true" />,
-      visible: currentUser.role === 'wali_kelas',
-      section: 'Perwalian',
-    },
-    {
       id: 'settings',
       href: '/settings/school',
-      matchPrefix: ['/settings', '/attendance-rules', '/holidays', '/academic-years'],
+      matchPrefix: ['/settings', '/attendance-rules', '/academic-years'],
       label: 'Pengaturan',
       icon: <GearSix size={18} className="icon-indigo" aria-hidden="true" />,
       visible: currentUser.role === 'admin',

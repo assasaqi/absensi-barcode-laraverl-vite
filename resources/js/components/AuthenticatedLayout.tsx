@@ -3,6 +3,7 @@ import { CheckCircle, Info, WarningCircle } from '@phosphor-icons/react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { SharedPageProps } from '../types/attendance';
 import { AppMobileNav, AppSidebar, AppTopbar } from './AppHeader';
+import { AppUpdateDialog } from './AppUpdateDialog';
 
 interface KioskShellContextValue {
   kioskLocked: boolean;
@@ -135,6 +136,8 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
           </main>
 
           {showMobileNav && <AppMobileNav />}
+
+          <AppUpdateDialog kioskLocked={effectiveLocked} />
         </div>
       </div>
     </KioskShellContext.Provider>

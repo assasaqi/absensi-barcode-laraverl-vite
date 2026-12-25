@@ -504,18 +504,19 @@ export default function MonthlyReportPage() {
               {isTeacher && (
                 <button
                   type="button"
-                  className="btn btn-tonal btn-icon-only"
+                  className="btn btn-tonal"
                   disabled={!canPreview}
                   onClick={openMatrixPreview}
                   aria-label={`Pratinjau PDF matriks ${filteredEntities.length} guru`}
                   title={`Pratinjau PDF matriks ${filteredEntities.length} guru`}
                 >
-                  <GridFour size={20} className="icon-blue" aria-hidden="true" />
+                  <GridFour size={18} className="icon-blue" aria-hidden="true" />
+                  <span>PDF Matriks</span>
                 </button>
               )}
               <button
                 type="button"
-                className="btn btn-icon-only"
+                className="btn"
                 disabled={!canPreview}
                 onClick={isTeacher ? openTeacherHistoryPreview : openMatrixPreview}
                 aria-label={
@@ -529,7 +530,8 @@ export default function MonthlyReportPage() {
                     : `Pratinjau PDF matriks ${filteredEntities.length} siswa`
                 }
               >
-                <FilePdf size={20} className="icon-red" aria-hidden="true" />
+                <FilePdf size={18} className="icon-red" aria-hidden="true" />
+                <span>{isTeacher ? 'PDF Per Guru' : 'PDF Matriks'}</span>
               </button>
             </div>
           </div>

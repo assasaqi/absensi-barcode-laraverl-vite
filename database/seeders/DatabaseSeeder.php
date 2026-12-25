@@ -6,7 +6,6 @@ use App\Models\AcademicYear;
 use App\Models\Attendance;
 use App\Models\AttendanceLog;
 use App\Models\AttendanceRule;
-use App\Models\Holiday;
 use App\Models\SchoolClass;
 use App\Models\SchoolSetting;
 use App\Models\Student;
@@ -205,19 +204,8 @@ class DatabaseSeeder extends Seeder
             'check_out_start_time' => '12:00',
         ]);
 
-        // Holidays
-        Holiday::create([
-            'date' => '2026-08-17',
-            'name' => 'Hari Kemerdekaan RI',
-            'description' => 'Hari Libur Nasional 17 Agustus',
-            'is_national' => true,
-        ]);
-        Holiday::create([
-            'date' => '2026-12-25',
-            'name' => 'Hari Raya Natal',
-            'description' => 'Hari Libur Nasional',
-            'is_national' => true,
-        ]);
+        // Hari libur nasional, libur madrasah, dan agenda Kaldik Kemenag TA 2026/2027
+        // disiapkan oleh migrasi 2026_12_24_000003_seed_kemenag_calendar_data.
 
         // Initial attendances for today so dashboard & reports are immediately alive
         $t1 = Attendance::create([

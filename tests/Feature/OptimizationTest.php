@@ -161,7 +161,7 @@ class OptimizationTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('academicYears', [])
                 ->where('rules', [])
-                ->where('holidays', [])
+                ->missing('holidays')
                 ->where('users', [])
             );
 

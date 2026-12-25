@@ -371,43 +371,43 @@ class RbacAndReportsTest extends TestCase
         $this->actingAs($this->admin);
 
         $this->post('/holidays', [
-            'date' => '2026-08-24',
-            'end_date' => '2026-08-26',
+            'date' => '2026-09-14',
+            'end_date' => '2026-09-16',
             'name' => 'Libur Khusus',
             'description' => 'Uji rentang hari libur',
             'is_national' => false,
         ])->assertRedirect()->assertSessionHas('success');
 
         $this->assertDatabaseHas('holidays', [
-            'date' => '2026-08-24',
-            'end_date' => '2026-08-26',
+            'date' => '2026-09-14',
+            'end_date' => '2026-09-16',
             'name' => 'Libur Khusus',
         ]);
 
         // Rentang yang beririsan dengan hari libur lain ditolak.
         $this->post('/holidays', [
-            'date' => '2026-08-26',
-            'end_date' => '2026-08-28',
+            'date' => '2026-09-16',
+            'end_date' => '2026-09-18',
             'name' => 'Hari Libur Bentrok',
         ])->assertSessionHasErrors('date');
         $this->assertDatabaseMissing('holidays', ['name' => 'Hari Libur Bentrok']);
 
         // Tanggal berakhir tidak boleh sebelum tanggal mulai.
         $this->post('/holidays', [
-            'date' => '2026-09-10',
-            'end_date' => '2026-09-09',
+            'date' => '2026-09-22',
+            'end_date' => '2026-09-21',
             'name' => 'Tanggal Terbalik',
         ])->assertSessionHasErrors('end_date');
 
-        $alpa = app(GenerateAlpaService::class)->generateForDate('2026-08-25', $this->admin->id);
+        $alpa = app(GenerateAlpaService::class)->generateForDate('2026-09-15', $this->admin->id);
         $this->assertTrue($alpa['skipped']);
         $this->assertSame(0, $alpa['createdCount']);
 
-        $monthHolidays = \App\Support\ReportFormatter::monthHolidayDates(CarbonImmutable::parse('2026-08-01'));
-        $this->assertTrue($monthHolidays['2026-08-24'] ?? false);
-        $this->assertTrue($monthHolidays['2026-08-25'] ?? false);
-        $this->assertTrue($monthHolidays['2026-08-26'] ?? false);
-        $this->assertArrayNotHasKey('2026-08-27', $monthHolidays);
+        $monthHolidays = \App\Support\ReportFormatter::monthHolidayDates(CarbonImmutable::parse('2026-09-01'));
+        $this->assertTrue($monthHolidays['2026-09-14'] ?? false);
+        $this->assertTrue($monthHolidays['2026-09-15'] ?? false);
+        $this->assertTrue($monthHolidays['2026-09-16'] ?? false);
+        $this->assertArrayNotHasKey('2026-09-17', $monthHolidays);
     }
 
     public function test_generate_alpa_service_skips_holidays_and_weekends_and_creates_auto_alpa(): void
@@ -609,16 +609,16 @@ class RbacAndReportsTest extends TestCase
         $this->assertStringContainsString('Belum Absen: 0', $teacherFlat);
         $this->assertStringContainsString('Tidak Ada Jadwal: 0', $teacherFlat);
 
-        // Rentang libur madrasah: Senin–Rabu, 24–26 Agustus 2026.
+        // Rentang libur madrasah: Senin–Rabu, 14–16 September 2026.
         Holiday::create([
-            'date' => '2026-08-24',
-            'end_date' => '2026-08-26',
+            'date' => '2026-09-14',
+            'end_date' => '2026-09-16',
             'name' => 'Libur Semester Ganjil',
             'description' => 'Libur madrasah di tengah semester',
             'is_national' => false,
         ]);
 
-        $this->get('/reports/daily?target=student&date=2026-08-25')
+        $this->get('/reports/daily?target=student&date=2026-09-15')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('ReportsPage')
@@ -626,7 +626,7 @@ class RbacAndReportsTest extends TestCase
                 ->where('offDayName', 'Libur Semester Ganjil')
             );
 
-        $studentXlsx = $this->get('/reports/export?type=daily&target=student&date=2026-08-25&format=xlsx');
+        $studentXlsx = $this->get('/reports/export?type=daily&target=student&date=2026-09-15&format=xlsx');
         $studentXlsx->assertOk();
         $studentPath = tempnam(sys_get_temp_dir(), 'libur-siswa').'.xlsx';
         file_put_contents($studentPath, $studentXlsx->streamedContent());

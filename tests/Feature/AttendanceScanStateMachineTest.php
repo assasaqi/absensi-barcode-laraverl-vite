@@ -73,13 +73,13 @@ class AttendanceScanStateMachineTest extends TestCase
         $student = Student::query()->where('is_active', true)->firstOrFail();
 
         Holiday::create([
-            'date' => '2026-08-24',
-            'end_date' => '2026-08-26',
+            'date' => '2026-09-14',
+            'end_date' => '2026-09-16',
             'name' => 'Libur Awal Pekan',
             'is_national' => false,
         ]);
 
-        foreach (['2026-08-24 07:00:00', '2026-08-25 07:00:00', '2026-08-26 07:00:00'] as $moment) {
+        foreach (['2026-09-14 07:00:00', '2026-09-15 07:00:00', '2026-09-16 07:00:00'] as $moment) {
             $result = $this->service->processScan(
                 $student->qr_token,
                 $this->piket,

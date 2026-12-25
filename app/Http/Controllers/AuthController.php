@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\SchoolSetting;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -9,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -44,14 +46,41 @@ class AuthController extends Controller
 
     public function login(Request $request): RedirectResponse
     {
+        $setting = SchoolSetting::currentOrNull();
+        $recaptchaActive = (bool) $setting?->isRecaptchaActive();
+
         $credentials = $request->validate([
             'username' => ['required', 'string', 'max:150'],
             'password' => ['required', 'string'],
+            'recaptcha_token' => $recaptchaActive ? ['required', 'string'] : ['nullable', 'string'],
         ], [
             'username.required' => 'Nama pengguna wajib diisi.',
             'username.max' => 'Nama pengguna maksimal 150 karakter.',
             'password.required' => 'Kata sandi wajib diisi.',
+            'recaptcha_token.required' => 'Silakan centang verifikasi Google reCAPTCHA terlebih dahulu.',
         ]);
+
+        if ($recaptchaActive && $setting) {
+            try {
+                $verifyResponse = Http::asForm()
+                    ->timeout(5)
+                    ->post('https://www.google.com/recaptcha/api/siteverify', [
+                        'secret' => (string) $setting->recaptcha_secret_key,
+                        'response' => (string) $credentials['recaptcha_token'],
+                        'remoteip' => $request->ip(),
+                    ]);
+
+                $verified = $verifyResponse->ok() && (bool) ($verifyResponse->json('success') ?? false);
+            } catch (\Throwable) {
+                $verified = false;
+            }
+
+            if (! $verified) {
+                return back()->withErrors([
+                    'recaptcha_token' => 'Verifikasi Google reCAPTCHA gagal atau kedaluwarsa. Silakan centang ulang.',
+                ])->onlyInput('username');
+            }
+        }
 
         $username = trim($credentials['username']);
 

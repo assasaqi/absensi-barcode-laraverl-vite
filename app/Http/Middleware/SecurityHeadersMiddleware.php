@@ -17,9 +17,11 @@ class SecurityHeadersMiddleware
         $response = $next($request);
 
         $isLocal = app()->environment('local');
+        // Izinkan domain resmi Google reCAPTCHA pada semua respons agar navigasi SPA
+        // dari halaman Admin ke /login setelah mengaktifkan reCAPTCHA tidak diblokir CSP.
         $connectSrc = $isLocal
-            ? "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*"
-            : "connect-src 'self'";
+            ? "connect-src 'self' https://www.google.com http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*"
+            : "connect-src 'self' https://www.google.com";
         $scriptDev = $isLocal
             ? ' http://127.0.0.1:* http://localhost:*'
             : '';
@@ -34,10 +36,11 @@ class SecurityHeadersMiddleware
             "base-uri 'self'",
             "form-action 'self'",
             "frame-ancestors 'none'",
-            "script-src 'self' 'nonce-{$nonce}'{$scriptDev}",
+            "frame-src 'self' https://www.google.com https://recaptcha.google.com",
+            "script-src 'self' 'nonce-{$nonce}'{$scriptDev} https://www.google.com https://www.gstatic.com",
             "style-src 'self' 'unsafe-inline'{$scriptDev}",
             "font-src 'self' data:{$scriptDev}",
-            "img-src 'self' data: blob:",
+            "img-src 'self' data: blob: https://www.gstatic.com https://www.google.com",
             "object-src 'none'",
             $connectSrc,
         ]);

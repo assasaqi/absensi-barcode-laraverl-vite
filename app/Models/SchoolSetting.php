@@ -25,6 +25,9 @@ class SchoolSetting extends Model
         'location_latitude',
         'location_longitude',
         'location_radius_meters',
+        'recaptcha_enabled',
+        'recaptcha_site_key',
+        'recaptcha_secret_key',
     ];
 
     /**
@@ -39,6 +42,8 @@ class SchoolSetting extends Model
             'location_latitude' => 'float',
             'location_longitude' => 'float',
             'location_radius_meters' => 'integer',
+            'recaptcha_enabled' => 'boolean',
+            'recaptcha_secret_key' => 'encrypted',
         ];
     }
 
@@ -87,6 +92,16 @@ class SchoolSetting extends Model
     public function hasConfiguredLocation(): bool
     {
         return $this->location_latitude !== null && $this->location_longitude !== null;
+    }
+
+    public function hasConfiguredRecaptcha(): bool
+    {
+        return filled($this->recaptcha_site_key) && filled($this->recaptcha_secret_key);
+    }
+
+    public function isRecaptchaActive(): bool
+    {
+        return (bool) ($this->recaptcha_enabled ?? false) && $this->hasConfiguredRecaptcha();
     }
 
     public function distanceMetersTo(float $latitude, float $longitude): ?float

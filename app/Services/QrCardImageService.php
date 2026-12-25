@@ -34,8 +34,38 @@ class QrCardImageService
      */
     public function render(array $card, string $schoolName): string
     {
+        $img = $this->createCanvas($card, $schoolName);
+
+        ob_start();
+        imagejpeg($img, null, 92);
+        $bytes = (string) ob_get_clean();
+        imagedestroy($img);
+
+        return $bytes;
+    }
+
+    /**
+     * @param  array{name: string, identifier: string, sub: string, token: string, badge: string}  $card
+     */
+    public function renderPng(array $card, string $schoolName): string
+    {
+        $img = $this->createCanvas($card, $schoolName);
+
+        ob_start();
+        imagepng($img, null, 6);
+        $bytes = (string) ob_get_clean();
+        imagedestroy($img);
+
+        return $bytes;
+    }
+
+    /**
+     * @param  array{name: string, identifier: string, sub: string, token: string, badge: string}  $card
+     */
+    private function createCanvas(array $card, string $schoolName): GdImage
+    {
         if (! function_exists('imagettftext')) {
-            throw new RuntimeException('Ekstensi GD dengan dukungan FreeType diperlukan untuk membuat kartu JPG.');
+            throw new RuntimeException('Ekstensi GD dengan dukungan FreeType diperlukan untuk membuat kartu QR.');
         }
 
         $pxPerMm = self::DPI / 25.4;
@@ -221,12 +251,7 @@ class QrCardImageService
             $tokenDisplay,
         );
 
-        ob_start();
-        imagejpeg($img, null, 92);
-        $bytes = (string) ob_get_clean();
-        imagedestroy($img);
-
-        return $bytes;
+        return $img;
     }
 
     private function allocate(GdImage $img, string $hex): int

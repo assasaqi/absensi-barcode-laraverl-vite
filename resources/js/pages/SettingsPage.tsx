@@ -6,17 +6,17 @@ import { NativeDialog } from '../components/NativeDialog';
 import { RowActionMenu, type RowAction } from '../components/RowActionMenu';
 import { TimePickerInput } from '../components/TimePickerInput';
 import { formatGeolocationError, requestCurrentPosition } from '../services/geolocation';
-import { AcademicYear, AttendanceRule, Holiday, Role, SharedPageProps, User } from '../types/attendance';
+import { AcademicYear, AttendanceRule, RecaptchaConfig, Role, SharedPageProps, User } from '../types/attendance';
 
-type SettingsTab = 'school' | 'operational' | 'users' | 'holidays';
-type LegacySettingsTab = 'academic-years' | 'rules';
+type SettingsTab = 'school' | 'operational' | 'users';
+type LegacySettingsTab = 'academic-years' | 'rules' | 'security';
 
 interface SettingsProps extends SharedPageProps {
   initialTab: SettingsTab | LegacySettingsTab;
   academicYears: AcademicYear[];
   rules: AttendanceRule[];
-  holidays: Holiday[];
   users?: User[];
+  recaptchaConfig?: RecaptchaConfig | null;
 }
 
 interface ConfirmState {
@@ -41,13 +41,14 @@ const TAB_ROUTES: Record<SettingsTab, string> = {
   school: '/settings/school',
   operational: '/settings/operational',
   users: '/settings/users',
-  holidays: '/holidays',
 };
 
 // Tahun Ajaran & Aturan Jam kini tergabung ke dalam tab Operasional.
+// Keamanan (Google reCAPTCHA) berada di dalam tab Profil Madrasah.
 const normalizeTab = (raw: string | undefined): SettingsTab => {
   if (raw === 'academic-years' || raw === 'rules') return 'operational';
-  if (raw === 'school' || raw === 'operational' || raw === 'users' || raw === 'holidays') return raw;
+  if (raw === 'security') return 'school';
+  if (raw === 'school' || raw === 'operational' || raw === 'users') return raw;
   return 'school';
 };
 
@@ -59,19 +60,13 @@ const ROLE_LABELS: Record<Role, string> = {
   kepala_madrasah: 'Kepala Madrasah',
 };
 
-const formatHolidayRange = (holiday: Holiday): string =>
-  holiday.endDate && holiday.endDate !== holiday.date
-    ? `${holiday.date} s.d. ${holiday.endDate}`
-    : holiday.date;
-
 export default function SettingsPage() {
   const { props } = usePage<SettingsProps>();
-  const { auth, schoolSetting, initialTab, academicYears, rules, holidays, users = [] } = props;
+  const { auth, schoolSetting, initialTab, academicYears, rules, users = [], recaptchaConfig } = props;
 
   const [tab, setTab] = useState<SettingsTab>(() => normalizeTab(initialTab || 'school'));
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<AttendanceRule | null>(null);
-  const [holidayModalOpen, setHolidayModalOpen] = useState(false);
   const [yearModalOpen, setYearModalOpen] = useState(false);
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -130,14 +125,6 @@ export default function SettingsPage() {
     check_out_start_time: '13:30',
   });
 
-  const holidayForm = useForm({
-    date: '',
-    end_date: '',
-    name: '',
-    description: '',
-    is_national: true,
-  });
-
   const yearForm = useForm({
     name: '2026/2027',
     semester: 'genap' as 'ganjil' | 'genap',
@@ -153,6 +140,23 @@ export default function SettingsPage() {
     password: '',
     kiosk_pin: '',
   });
+
+  const recaptchaForm = useForm({
+    section: 'recaptcha',
+    recaptcha_enabled: Boolean(recaptchaConfig?.enabled),
+    recaptcha_site_key: recaptchaConfig?.siteKey ?? '',
+    recaptcha_secret_key: recaptchaConfig?.secretKey ?? '',
+  });
+
+  useEffect(() => {
+    if (!recaptchaConfig) return;
+    recaptchaForm.setData({
+      section: 'recaptcha',
+      recaptcha_enabled: Boolean(recaptchaConfig.enabled),
+      recaptcha_site_key: recaptchaConfig.siteKey ?? '',
+      recaptcha_secret_key: recaptchaConfig.secretKey ?? '',
+    });
+  }, [recaptchaConfig]);
 
   const toggleDay = (dayId: number) => {
     const exists = operationalForm.data.operational_days.includes(dayId);
@@ -356,17 +360,6 @@ export default function SettingsPage() {
     });
   };
 
-  const submitHoliday = (e: FormEvent) => {
-    e.preventDefault();
-    holidayForm.post('/holidays', {
-      preserveScroll: true,
-      onSuccess: () => {
-        holidayForm.reset('date', 'end_date', 'name', 'description');
-        setHolidayModalOpen(false);
-      },
-    });
-  };
-
   const submitYear = (e: FormEvent) => {
     e.preventDefault();
     yearForm.post('/academic-years', {
@@ -388,6 +381,28 @@ export default function SettingsPage() {
         onSuccess: () => setUserModalOpen(false),
       });
     }
+  };
+
+  const submitRecaptcha = (e: FormEvent) => {
+    e.preventDefault();
+    recaptchaForm.clearErrors();
+
+    if (recaptchaForm.data.recaptcha_enabled) {
+      let hasError = false;
+      if (recaptchaForm.data.recaptcha_site_key.trim() === '') {
+        recaptchaForm.setError('recaptcha_site_key', 'Site Key reCAPTCHA wajib diisi saat reCAPTCHA diaktifkan.');
+        hasError = true;
+      }
+      if (recaptchaForm.data.recaptcha_secret_key.trim() === '') {
+        recaptchaForm.setError('recaptcha_secret_key', 'Secret Key reCAPTCHA wajib diisi saat reCAPTCHA diaktifkan.');
+        hasError = true;
+      }
+      if (hasError) return;
+    }
+
+    recaptchaForm.put('/settings/school', {
+      preserveScroll: true,
+    });
   };
 
   return (
@@ -429,19 +444,11 @@ export default function SettingsPage() {
           >
             Akun
           </button>
-          <button
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={tab === 'holidays'}
-            onClick={() => switchTab('holidays')}
-          >
-            Hari Libur
-          </button>
         </div>
 
         {tab === 'school' && (
-          <div className="school-profile-layout">
+          <div className="settings-ops-stack">
+            <div className="school-profile-layout">
             <section className="panel school-profile-media" aria-label="Logo Madrasah">
               <div>
                 <h2 className="panel-title panel-title-tight">Logo Madrasah</h2>
@@ -569,6 +576,94 @@ export default function SettingsPage() {
               <div className="form-actions">
                 <button type="submit" className="btn btn-primary" disabled={profileForm.processing}>
                   <span>{profileForm.processing ? 'Menyimpan...' : 'Simpan Profil Madrasah'}</span>
+                </button>
+              </div>
+            </form>
+            </div>
+
+            <form onSubmit={submitRecaptcha} className="recaptcha-form-wrap" aria-label="Pengaturan Google reCAPTCHA">
+              <section className="panel recaptcha-panel">
+                <div className="recaptcha-card-head">
+                  <h2 className="panel-title panel-title-tight">Google reCAPTCHA</h2>
+                </div>
+
+                <div className="recaptcha-guide-box">
+                  <p className="recaptcha-guide-intro">
+                    Untuk keamanan aplikasi, aktifkan reCAPTCHA melalui form berikut. Untuk mendapatkan Key dan Secret
+                    reCAPTCHA, daftarkan website Anda melalui halaman{' '}
+                    <a
+                      href="https://www.google.com/recaptcha/admin"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="recaptcha-guide-link"
+                    >
+                      Google reCAPTCHA
+                    </a>
+                    .
+                  </p>
+                  <p className="recaptcha-guide-steps-title">Langkah-langkah pendaftaran Google reCAPTCHA:</p>
+                  <ol className="recaptcha-guide-steps">
+                    <li>Login menggunakan akun Google Anda jika diminta.</li>
+                    <li>Klik tombol + untuk mendaftarkan website Anda.</li>
+                    <li>Isi Label sesuai keinginan Anda.</li>
+                    <li>reCAPTCHA type pilih V2.</li>
+                    <li>Isi domain dengan domain website Anda.</li>
+                    <li>Checklist TOC Google dan klik Simpan.</li>
+                  </ol>
+                </div>
+
+                <div className="field">
+                  <label className="recaptcha-toggle" htmlFor="recaptcha-enabled">
+                    <input
+                      id="recaptcha-enabled"
+                      type="checkbox"
+                      checked={recaptchaForm.data.recaptcha_enabled}
+                      onChange={(e) => recaptchaForm.setData('recaptcha_enabled', e.target.checked)}
+                    />
+                    <span>Aktifkan</span>
+                  </label>
+                </div>
+
+                <hr className="menu-divider" />
+
+                <div className="field">
+                  <label htmlFor="recaptcha-site-key">Site Key reCAPTCHA *</label>
+                  <input
+                    id="recaptcha-site-key"
+                    type="text"
+                    className="control-input mono"
+                    placeholder="Masukkan Site Key reCAPTCHA v2"
+                    value={recaptchaForm.data.recaptcha_site_key}
+                    onChange={(e) => recaptchaForm.setData('recaptcha_site_key', e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  {recaptchaForm.errors.recaptcha_site_key && (
+                    <span className="error-msg">{recaptchaForm.errors.recaptcha_site_key}</span>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label htmlFor="recaptcha-secret-key">Secret Key reCAPTCHA *</label>
+                  <input
+                    id="recaptcha-secret-key"
+                    type="text"
+                    className="control-input mono"
+                    placeholder="Masukkan Secret Key reCAPTCHA v2"
+                    value={recaptchaForm.data.recaptcha_secret_key}
+                    onChange={(e) => recaptchaForm.setData('recaptcha_secret_key', e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  {recaptchaForm.errors.recaptcha_secret_key && (
+                    <span className="error-msg">{recaptchaForm.errors.recaptcha_secret_key}</span>
+                  )}
+                </div>
+              </section>
+
+              <div className="recaptcha-actions">
+                <button type="submit" className="btn btn-primary" disabled={recaptchaForm.processing}>
+                  <span>{recaptchaForm.processing ? 'Menyimpan...' : 'Simpan'}</span>
                 </button>
               </div>
             </form>
@@ -922,79 +1017,6 @@ export default function SettingsPage() {
           </section>
         )}
 
-        {tab === 'holidays' && (
-          <section className="panel-table" aria-label="Daftar Hari Libur">
-            <div className="panel-table-head">
-              <div>
-                <h2 className="panel-table-title">Daftar Hari Libur</h2>
-                <div className="panel-table-meta">Pemindaian QR dan Alpa otomatis dilewati pada tanggal ini</div>
-              </div>
-              <button type="button" className="btn btn-primary" onClick={() => setHolidayModalOpen(true)}>
-                <Plus size={18} aria-hidden="true" />
-                <span>Tambah</span>
-              </button>
-            </div>
-            <div className="table-wrapper" tabIndex={0} role="region" aria-label="Tabel daftar hari libur">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col" style={{ inlineSize: '3.25rem' }}>No</th>
-                    <th scope="col">Tanggal</th>
-                    <th scope="col">Nama Hari Libur</th>
-                    <th scope="col">Jenis</th>
-                    <th scope="col">Keterangan</th>
-                    <th scope="col" style={{ textAlign: 'right' }}>Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {holidays.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', padding: '1.5rem' }}>
-                        Belum ada hari libur terdaftar.
-                      </td>
-                    </tr>
-                  ) : (
-                    holidays.map((h, idx) => (
-                      <tr key={h.id}>
-                        <td className="num">{idx + 1}</td>
-                        <td className="num">{formatHolidayRange(h)}</td>
-                        <td style={{ fontWeight: 600 }}>{h.name}</td>
-                        <td>
-                          <span className="status-tag" data-tone={h.isNational ? 'info' : 'neutral'}>
-                            {h.isNational ? 'Nasional' : 'Madrasah'}
-                          </span>
-                        </td>
-                        <td className="cell-sub">{h.description || '-'}</td>
-                        <td style={{ textAlign: 'right' }}>
-                          <RowActionMenu
-                            ariaLabel={`Aksi hari libur ${h.name}`}
-                            actions={[
-                              {
-                                key: 'delete',
-                                label: 'Hapus',
-                                iconOnly: true,
-                                tone: 'danger',
-                                icon: <Trash size={14} aria-hidden="true" />,
-                                onClick: () =>
-                                  setConfirmState({
-                                    title: 'Hapus Hari Libur',
-                                    message: `Yakin ingin menghapus hari libur "${h.name}" (${formatHolidayRange(h)})?`,
-                                    confirmLabel: 'Hapus',
-                                    danger: true,
-                                    onConfirm: () => router.delete(`/holidays/${h.id}`, { preserveScroll: true }),
-                                  }),
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
       </div>
 
       <NativeDialog
@@ -1262,82 +1284,6 @@ export default function SettingsPage() {
                   ? 'Menyimpan...'
                   : 'Simpan Aturan'}
               </span>
-            </button>
-          </div>
-        </form>
-      </NativeDialog>
-
-      <NativeDialog open={holidayModalOpen} onClose={() => setHolidayModalOpen(false)} title="Tambah Hari Libur">
-        <form onSubmit={submitHoliday}>
-          <div className="form-stack">
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="hl-date">Tanggal Mulai</label>
-                <DatePickerInput
-                  id="hl-date"
-                  value={holidayForm.data.date}
-                  onChange={(nextDate) =>
-                    holidayForm.setData((data) => ({
-                      ...data,
-                      date: nextDate,
-                      end_date:
-                        !data.end_date || data.end_date < nextDate ? nextDate : data.end_date,
-                    }))
-                  }
-                />
-                {holidayForm.errors.date && <span className="error-msg">{holidayForm.errors.date}</span>}
-              </div>
-              <div className="field">
-                <label htmlFor="hl-end-date">Tanggal Berakhir</label>
-                <DatePickerInput
-                  id="hl-end-date"
-                  value={holidayForm.data.end_date}
-                  onChange={(nextDate) => holidayForm.setData('end_date', nextDate)}
-                />
-                {holidayForm.errors.end_date && (
-                  <span className="error-msg">{holidayForm.errors.end_date}</span>
-                )}
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="hl-type">Jenis Libur</label>
-              <select
-                id="hl-type"
-                className="control-input"
-                value={holidayForm.data.is_national ? '1' : '0'}
-                onChange={(e) => holidayForm.setData('is_national', e.target.value === '1')}
-              >
-                <option value="1">Libur Nasional</option>
-                <option value="0">Libur Madrasah</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="hl-name">Nama Hari Libur</label>
-              <input
-                id="hl-name"
-                type="text"
-                className="control-input"
-                placeholder="Contoh: Libur Semester Ganjil"
-                value={holidayForm.data.name}
-                onChange={(e) => holidayForm.setData('name', e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="hl-desc">Keterangan</label>
-              <input
-                id="hl-desc"
-                type="text"
-                className="control-input"
-                value={holidayForm.data.description}
-                onChange={(e) => holidayForm.setData('description', e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="dialog-footer dialog-footer-inline">
-            <button type="button" className="btn" onClick={() => setHolidayModalOpen(false)}>Batal</button>
-            <button type="submit" className="btn btn-primary" disabled={holidayForm.processing}>
-              <span>{holidayForm.processing ? 'Menyimpan...' : 'Tambahkan'}</span>
             </button>
           </div>
         </form>

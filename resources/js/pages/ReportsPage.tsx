@@ -1,7 +1,8 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
   ArrowRight,
   ArrowsClockwise,
+  CalendarBlank,
   ClockCounterClockwise,
   ListMagnifyingGlass,
   MagnifyingGlass,
@@ -631,6 +632,14 @@ export default function ReportsPage() {
           <div>
             <h1 className="page-title">{pageHeading}</h1>
           </div>
+          {(isAdmin || isKepalaMadrasah) && tab === 'daily' && (
+            <div className="page-actions">
+              <Link href={`/calendar?date=${selectedDate}`} className="btn btn-sm">
+                <CalendarBlank size={18} aria-hidden="true" />
+                <span>Lihat di Kalender</span>
+              </Link>
+            </div>
+          )}
         </div>
 
         {tab === 'daily' && locationRestrictionActive && canManageAttendance && (

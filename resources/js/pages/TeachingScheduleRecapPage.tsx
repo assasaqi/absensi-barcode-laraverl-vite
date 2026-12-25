@@ -145,12 +145,13 @@ export default function TeachingScheduleRecapPage() {
             <div className="page-actions panel-table-actions no-print">
               <button
                 type="button"
-                className="btn btn-icon-only"
+                className="btn"
                 onClick={() => window.print()}
                 aria-label="Cetak Rekap Jadwal Mengajar"
                 title="Cetak"
               >
-                <Printer size={20} className="icon-indigo" aria-hidden="true" />
+                <Printer size={18} className="icon-indigo" aria-hidden="true" />
+                <span>Cetak</span>
               </button>
             </div>
           </div>
